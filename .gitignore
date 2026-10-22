@@ -1,3 +1,9 @@
-echo "__pycache__/" >> .gitignore
-echo "*.pyc" >> .gitignore
-echo "backups/" >> .gitignore
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+venv/
+.pytest_cache/
+
+# Sauvegardes de la base (données personnelles : jamais dans git)
+backups/
