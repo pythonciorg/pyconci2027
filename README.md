@@ -29,6 +29,7 @@
 - [Tests automatisés](#-tests-automatisés)
 - [Migrations de base de données](#-migrations-de-base-de-données)
 - [Intégration front-end](#-intégration-front-end)
+- [Interface d'administration](#-interface-dadministration)
 - [Liste complète des endpoints](#-liste-complète-des-endpoints)
 - [État du projet](#-état-du-projet)
 
@@ -738,6 +739,20 @@ docker exec -it pyconci_api alembic downgrade <revision>
 - **CORS** : autoriser l'origine du front dans `ALLOWED_ORIGINS` (déjà configuré pour `http://localhost:3000`, `http://localhost:5173` et `https://pyconci.ci`)
 - **Formats de date** : ISO 8601, UTC
 - **Langue du contenu** : le contenu principal (`title`, `content`, etc.) est en français ; la version anglaise s'obtient via `GET /translations/` avec l'`entity_type` et l'`entity_id` concernés
+
+---
+
+## 🖥 Interface d'administration
+
+Le back-office de l'équipe d'organisation est une application React (Vite + TypeScript + Ant Design) dans le dossier [`admin/`](admin/README.md).
+
+```bash
+cd admin
+npm install
+npm run dev        # http://localhost:5173, avec l'API démarrée sur http://localhost:8000
+```
+
+Connexion avec un compte `admin`, `moderator` ou `staff` (email + mot de passe, puis code reçu par email). Écrans disponibles : tableau de bord (ventes comprises), propositions CFP, commandes, billets et utilisateurs. Le détail (structure, ajout d'un écran) est dans [admin/README.md](admin/README.md).
 
 ---
 

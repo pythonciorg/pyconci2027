@@ -1,0 +1,80 @@
+import { Navigate, Route, Routes } from 'react-router-dom'
+import { Button, Result } from 'antd'
+
+import { useAuth } from './auth/AuthContext'
+import { RequireAuth, RequireRole } from './auth/guards'
+import AdminLayout from './layout/AdminLayout'
+import { homePathFor } from './layout/navigation'
+import DashboardPage from './pages/DashboardPage'
+import LoginPage from './pages/LoginPage'
+import CfpPage from './pages/cfp/CfpPage'
+import OrdersPage from './pages/sales/OrdersPage'
+import TicketsPage from './pages/sales/TicketsPage'
+import UsersPage from './pages/users/UsersPage'
+
+// Page d'accueil : le premier module autorisé pour le rôle (tableau de bord pour un admin, CFP sinon).
+function Home() {
+  const { user } = useAuth()
+  return <Navigate to={user ? homePathFor(user.role) : '/login'} replace />
+}
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route
+        element={
+          <RequireAuth>
+            <AdminLayout />
+          </RequireAuth>
+        }
+      >
+        <Route index element={<Home />} />
+        <Route
+          path="dashboard"
+          element={
+            <RequireRole roles={['admin']}>
+              <DashboardPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="cfp"
+          element={
+            <RequireRole roles={['admin', 'moderator', 'staff']}>
+              <CfpPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="orders"
+          element={
+            <RequireRole roles={['admin']}>
+              <OrdersPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="tickets"
+          element={
+            <RequireRole roles={['admin', 'staff']}>
+              <TicketsPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="users"
+          element={
+            <RequireRole roles={['admin']}>
+              <UsersPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="*"
+          element={<Result status="404" title="Page introuvable" extra={<Button href="/">Retour à l'accueil</Button>} />}
+        />
+      </Route>
+    </Routes>
+  )
+}

@@ -1,0 +1,38 @@
+import type { ReactNode } from 'react'
+import {
+  DashboardOutlined,
+  QrcodeOutlined,
+  ShoppingCartOutlined,
+  SolutionOutlined,
+  TeamOutlined,
+} from '@ant-design/icons'
+
+import type { Role } from '../api/types'
+
+export interface NavItem {
+  path: string
+  label: string
+  icon: ReactNode
+  // Rôles qui voient l'entrée dans le menu (et peuvent ouvrir la page).
+  roles: Role[]
+}
+
+// Pour ajouter un module : une entrée ici + une <Route> dans App.tsx.
+export const NAV_ITEMS: NavItem[] = [
+  { path: '/dashboard', label: 'Tableau de bord', icon: <DashboardOutlined />, roles: ['admin'] },
+  { path: '/cfp', label: 'Propositions CFP', icon: <SolutionOutlined />, roles: ['admin', 'moderator', 'staff'] },
+  { path: '/orders', label: 'Commandes', icon: <ShoppingCartOutlined />, roles: ['admin'] },
+  { path: '/tickets', label: 'Billets', icon: <QrcodeOutlined />, roles: ['admin', 'staff'] },
+  { path: '/users', label: 'Utilisateurs', icon: <TeamOutlined />, roles: ['admin'] },
+]
+
+export const ROLE_LABELS: Record<Role, string> = {
+  admin: 'Administrateur',
+  moderator: 'Modérateur',
+  staff: 'Staff',
+  participant: 'Participant',
+}
+
+export function homePathFor(role: Role): string {
+  return NAV_ITEMS.find((item) => item.roles.includes(role))?.path ?? '/login'
+}
