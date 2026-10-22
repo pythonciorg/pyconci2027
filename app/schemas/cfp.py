@@ -44,8 +44,24 @@ class CFPSubmissionRead(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class SpeakerBrief(BaseModel):
+    id: int
+    full_name: str | None
+    email: str
+
+    model_config = {"from_attributes": True}
+
+
+class CFPSubmissionDetail(CFPSubmissionRead):
+    """Vue des reviewers : ajoute le speaker et la note interne (vides pour le speaker lui-même)."""
+
+    speaker: SpeakerBrief | None = None
+    review_comment: str | None = None
+
+
 class CFPSubmissionStatusUpdate(BaseModel):
-    status: SubmissionStatus
+    status: SubmissionStatus | None = None
+    review_comment: str | None = Field(None, max_length=5000)
 
 
 

@@ -31,5 +31,7 @@ class CFPSubmission(Base):
     format: Mapped[SubmissionFormat] = mapped_column(SAEnum(SubmissionFormat), nullable=False)
     status: Mapped[SubmissionStatus] = mapped_column(SAEnum(SubmissionStatus), nullable=False, default=SubmissionStatus.submitted)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
+    # Note interne des reviewers, jamais montrée au speaker.
+    review_comment: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     speaker: Mapped["User"] = relationship("User", back_populates="submissions")

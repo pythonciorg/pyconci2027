@@ -2,6 +2,8 @@ import os
 os.environ["DATABASE_URL"] = "postgresql+asyncpg://pycon_admin:password@db:5432/pyconci_test_suite"
 # Les tests n'envoient jamais de vrais emails : sans SMTP_HOST, ils sont affichés dans la console.
 os.environ["SMTP_HOST"] = ""
+# Ni de vraies demandes de traduction : sans clé DeepL, la traduction automatique est désactivée.
+os.environ["DEEPL_API_KEY"] = ""
 
 import pytest
 import pytest_asyncio

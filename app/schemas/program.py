@@ -7,6 +7,11 @@ class RoomCreate(BaseModel):
     capacity: int = Field(..., ge=1)
 
 
+class RoomUpdate(BaseModel):
+    name: str | None = Field(None, max_length=120)
+    capacity: int | None = Field(None, ge=1)
+
+
 class RoomRead(BaseModel):
     id: int
     name: str
@@ -21,6 +26,17 @@ class SessionCreate(BaseModel):
     room_id: int
     start_at: datetime
     end_at: datetime
+    topic: str | None = Field(None, max_length=120)
+    level: str | None = Field(None, max_length=80)
+    speaker_id: int | None = None
+
+
+class SessionUpdate(BaseModel):
+    title: str | None = Field(None, max_length=255)
+    description: str | None = Field(None, max_length=1200)
+    room_id: int | None = None
+    start_at: datetime | None = None
+    end_at: datetime | None = None
     topic: str | None = Field(None, max_length=120)
     level: str | None = Field(None, max_length=80)
     speaker_id: int | None = None

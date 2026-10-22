@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.deps import require_role, get_current_user
+from app.api.v1.deps import require_role, get_current_user, get_current_user_optional
 from app.db.session import get_db
 from app.models.article import Article, ArticleStatus
 from app.models.user import User, UserRole
@@ -14,9 +14,20 @@ router = APIRouter(prefix="/articles", tags=["Articles"])
 
 
 @router.get("/", response_model=List[ArticleSchema])
-async def lister_articles(db: Annotated[AsyncSession, Depends(get_db)]):
-    # Lecture publique : uniquement les articles publiés
-    result = await db.execute(select(Article).where(Article.status == ArticleStatus.published))
+async def lister_articles(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    include_drafts: bool = False,
+    user: Optional[User] = Depends(get_current_user_optional),
+):
+    # Lecture publique : uniquement les articles publiés.
+    # include_drafts=true (back-office) ajoute les brouillons, réservé aux admins.
+    query = select(Article).order_by(Article.created_at.desc())
+    if include_drafts:
+        if not user or user.role != UserRole.admin:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient privileges")
+    else:
+        query = query.where(Article.status == ArticleStatus.published)
+    result = await db.execute(query)
     return result.scalars().all()
 
 

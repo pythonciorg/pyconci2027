@@ -14,6 +14,8 @@ from app.api.v1.routers.conduct_reports import router as conduct_reports_router
 from app.api.v1.routers.cfp_admin import router as cfp_admin_router
 from app.api.v1.routers.admin_stats import router as admin_stats_router
 from app.api.v1.routers.translations import router as translations_router
+from app.api.v1.routers.admin_users import router as admin_users_router
+from app.api.v1.routers.admin_sales import router as admin_sales_router
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from app.core.limiter import limiter
@@ -65,6 +67,8 @@ def create_app() -> FastAPI:
     app.include_router(cfp_admin_router)
     app.include_router(admin_stats_router)
     app.include_router(translations_router)
+    app.include_router(admin_users_router)
+    app.include_router(admin_sales_router)
 
     @app.get("/", tags=["Health"])
     async def health_check():

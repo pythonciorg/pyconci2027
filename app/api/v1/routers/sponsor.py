@@ -39,6 +39,42 @@ async def creer_niveau(
     return niveau
 
 
+@router.put("/niveaux/{niveau_id}", response_model=NiveauSponsorSchema)
+async def modifier_niveau(
+    niveau_id: int,
+    niveau_in: NiveauSponsorCreate,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _user=Depends(require_role(UserRole.admin)),
+):
+    niveau = await db.get(NiveauSponsor, niveau_id)
+    if not niveau:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Niveau non trouvé")
+    for champ, valeur in niveau_in.model_dump().items():
+        setattr(niveau, champ, valeur)
+    await db.commit()
+    await db.refresh(niveau)
+    return niveau
+
+
+@router.delete("/niveaux/{niveau_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def supprimer_niveau(
+    niveau_id: int,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _user=Depends(require_role(UserRole.admin)),
+):
+    niveau = await db.get(NiveauSponsor, niveau_id)
+    if not niveau:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Niveau non trouvé")
+    utilise = await db.execute(select(Sponsor.id).where(Sponsor.niveau_id == niveau_id).limit(1))
+    if utilise.first():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Des sponsors utilisent ce niveau : changez-les de niveau d'abord",
+        )
+    await db.delete(niveau)
+    await db.commit()
+
+
 # --- Sponsors ---
 
 @router.get("/", response_model=List[SponsorSchema])

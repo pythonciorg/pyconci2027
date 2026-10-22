@@ -9,9 +9,9 @@ from app.db.session import get_db
 from app.models.user import User, UserRole
 from app.models.ticket import Ticket, TicketStatus
 from app.models.ticket_category import TicketCategory
-from app.models.order import Order
+from app.models.order import Order, OrderStatus
 from app.models.room import Room
-from app.schemas.stats import DashboardStats, CategoryStat
+from app.schemas.stats import DailySales, DashboardStats, CategoryStat
 
 router = APIRouter(prefix="/admin/stats", tags=["Admin - Statistiques"])
 
@@ -58,10 +58,35 @@ async def get_dashboard_stats(
             )
         )
 
+    revenue_total, orders_paid = (
+        await db.execute(
+            select(func.coalesce(func.sum(Order.total_amount), 0), func.count(Order.id)).where(
+                Order.status == OrderStatus.paid
+            )
+        )
+    ).one()
+    orders_pending = (
+        await db.execute(select(func.count(Order.id)).where(Order.status == OrderStatus.pending))
+    ).scalar_one()
+
+    day = func.date(Order.created_at)
+    daily_rows = await db.execute(
+        select(day, func.coalesce(func.sum(Order.quantity), 0), func.coalesce(func.sum(Order.total_amount), 0))
+        .where(Order.status == OrderStatus.paid)
+        .group_by(day)
+        .order_by(day)
+    )
+
     return DashboardStats(
         total_users=total_users,
         total_tickets_valid=total_valid,
         total_tickets_cancelled=total_cancelled,
         total_rooms_capacity=total_rooms_capacity,
         categories=category_stats,
+        revenue_total=float(revenue_total),
+        orders_paid=orders_paid,
+        orders_pending=orders_pending,
+        sales_by_day=[
+            DailySales(day=row[0], tickets=int(row[1]), revenue=float(row[2])) for row in daily_rows.all()
+        ],
     )
