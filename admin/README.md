@@ -49,6 +49,7 @@ Ensuite, un admin donne les rôles moderator / staff depuis l'écran **Utilisate
 | Commandes (`/orders`) : renvoi et téléchargement des billets | ✅ | | |
 | Contrôle des billets (`/scan`) | ✅ | | ✅ |
 | Billets (`/tickets`) | ✅ (modification) | | ✅ (lecture) |
+| Signalements (`/reports`) : statut, note de suivi | ✅ | | |
 | Utilisateurs (`/users`) : rôle, activation | ✅ | | |
 
 Après connexion, chacun arrive sur le premier écran auquel il a accès. Masquer un menu n'est que du confort : c'est l'API (`require_role`) qui protège réellement chaque route.
@@ -99,6 +100,9 @@ admin/
         │   ├── ScanPage.tsx    # Contrôle à l'entrée : caméra ou saisie du code
         │   ├── TicketsPage.tsx # Billets : recherche, changement de statut avec note
         │   └── status.ts       # Libellés et couleurs des statuts de commande et de billet
+        ├── reports/
+        │   ├── ReportsPage.tsx # Signalements : description, contact, note de suivi, statut
+        │   └── status.ts       # Libellés des statuts, clé partagée avec le compteur du menu
         └── users/
             └── UsersPage.tsx   # Comptes : recherche, rôle, activation
 ```

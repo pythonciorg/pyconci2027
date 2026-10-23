@@ -393,3 +393,40 @@ async def test_create_admin_command(db_session, monkeypatch):
     assert not created
     stored = (await db_session.execute(select(User).filter_by(email="existant@pyconci.ci"))).scalar_one()
     assert stored.role == UserRole.admin
+
+
+# --- Signalements (code de conduite) -------------------------------------------
+
+@pytest.mark.asyncio
+async def test_conduct_report_alerts_admins_and_tracks_follow_up(client, db_session, monkeypatch):
+    from app.api.v1.routers import conduct_reports as module
+
+    sent = []
+    monkeypatch.setattr(module, "send_notification_email", lambda *a, **kw: sent.append(kw))
+    token = await login_as(client, db_session, "admin@pyconci.ci", "admin")
+    await create_user(db_session, "ancien.admin@pyconci.ci", "admin")
+    await create_user(db_session, "staff@pyconci.ci", "staff")
+    from sqlalchemy import update
+    from app.models.user import User
+    await db_session.execute(update(User).where(User.email == "ancien.admin@pyconci.ci").values(is_active=False))
+    await db_session.commit()
+
+    description = "Remarques déplacées répétées pendant l'atelier de l'après-midi."
+    response = await client.post("/conduct-reports/", json={"description": description, "incident_location": "Salle B"})
+    assert response.status_code == 201
+
+    # Seuls les admins actifs sont prévenus, sans le contenu du signalement.
+    assert [email["recipient"] for email in sent] == ["admin@pyconci.ci"]
+    assert description not in sent[0]["message"]
+
+    [report] = (await client.get("/conduct-reports/", headers=auth(token))).json()
+    assert report["status"] == "new" and report["internal_note"] is None
+
+    url = f"/conduct-reports/{report['id']}"
+    noted = await client.put(url, json={"internal_note": "Personne contactée"}, headers=auth(token))
+    assert noted.json()["status"] == "new" and noted.json()["internal_note"] == "Personne contactée"
+    resolved = await client.put(url, json={"status": "resolved"}, headers=auth(token))
+    assert resolved.json()["status"] == "resolved" and resolved.json()["internal_note"] == "Personne contactée"
+
+    staff_token = await login_as(client, db_session, "staff2@pyconci.ci", "staff")
+    assert (await client.get("/conduct-reports/", headers=auth(staff_token))).status_code == 403

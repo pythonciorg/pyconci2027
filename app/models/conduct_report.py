@@ -22,5 +22,7 @@ class ConductReport(Base):
     contact_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     incident_location: Mapped[str | None] = mapped_column(String(255), nullable=True)
     status: Mapped[ReportStatus] = mapped_column(default=ReportStatus.new, nullable=False)
+    # Suivi par l'équipe (personnes contactées, mesures prises) ; jamais montré à la personne qui signale.
+    internal_note: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)

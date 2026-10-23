@@ -13,7 +13,9 @@ class ConductReportCreate(BaseModel):
 
 
 class ConductReportUpdate(BaseModel):
-    status: ReportStatus
+    # L'un, l'autre ou les deux : la note peut s'enregistrer sans changer le statut.
+    status: Optional[ReportStatus] = None
+    internal_note: Optional[str] = Field(None, max_length=5000)
 
 
 class ConductReportPublicResponse(BaseModel):
@@ -27,6 +29,7 @@ class ConductReport(BaseModel):
     contact_email: Optional[str] = None
     incident_location: Optional[str] = None
     status: ReportStatus
+    internal_note: Optional[str] = None
     created_at: datetime
 
     class Config:

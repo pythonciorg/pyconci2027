@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     password_reset_token_expire_minutes: int = Field(30, env="PASSWORD_RESET_TOKEN_EXPIRE_MINUTES")
     otp_expire_minutes: int = Field(10, env="OTP_EXPIRE_MINUTES")
     frontend_url: str = Field("http://localhost:3000", env="FRONTEND_URL")
+    # Adresse du back-office, pour les liens dans les emails envoyés à l'équipe.
+    admin_url: str = Field("http://localhost:5173", env="ADMIN_URL")
     geniuspay_api_key: str = Field(..., env="GENIUSPAY_API_KEY")
     geniuspay_api_secret: str = Field(..., env="GENIUSPAY_API_SECRET")
     geniuspay_webhook_secret: str = Field(..., env="GENIUSPAY_WEBHOOK_SECRET")

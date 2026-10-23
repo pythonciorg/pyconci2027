@@ -148,6 +148,7 @@ Renseigner ensuite les valeurs réelles dans `.env` (voir section suivante).
 | `PASSWORD_RESET_TOKEN_EXPIRE_MINUTES` | Durée de validité du lien de réinitialisation du mot de passe | `30` |
 | `OTP_EXPIRE_MINUTES` | Durée de validité du code de connexion envoyé par email | `10` |
 | `FRONTEND_URL` | Adresse du site, utilisée dans le lien de réinitialisation | `https://pycon.ci` |
+| `ADMIN_URL` | Adresse du back-office, pour les liens dans les emails à l'équipe | `https://admin.pycon.ci` |
 | `SMTP_HOST` | Serveur SMTP ; vide = emails affichés dans la console | `smtp.gmail.com` |
 | `SMTP_PORT` | Port SMTP | `587` |
 | `SMTP_USER` | Compte d'envoi | `adresse@gmail.com` |
@@ -755,7 +756,7 @@ npm install
 npm run dev        # http://localhost:5173, avec l'API démarrée sur http://localhost:8000
 ```
 
-Connexion avec un compte `admin`, `moderator` ou `staff` (email + mot de passe, puis code reçu par email). Écrans disponibles : tableau de bord (ventes comprises), propositions CFP, catégories de billets, commandes, billets, contrôle des billets à l'entrée (scan du QR code) et utilisateurs. Le détail (structure, ajout d'un écran) est dans [admin/README.md](admin/README.md).
+Connexion avec un compte `admin`, `moderator` ou `staff` (email + mot de passe, puis code reçu par email). Écrans disponibles : tableau de bord (ventes comprises), propositions CFP, catégories de billets, commandes, billets, signalements, contrôle des billets à l'entrée (scan du QR code) et utilisateurs. Le détail (structure, ajout d'un écran) est dans [admin/README.md](admin/README.md).
 
 ---
 
@@ -851,7 +852,9 @@ Après le paiement, le client reçoit un email « Vos billets » avec un PDF joi
 | POST | `/conduct-reports/` | Public (formulaire anonyme) |
 | GET | `/conduct-reports/` | Admin |
 | GET | `/conduct-reports/{id}` | Admin |
-| PUT | `/conduct-reports/{id}` | Admin |
+| PUT | `/conduct-reports/{id}` | Admin (statut et/ou note de suivi interne) |
+
+Chaque nouveau signalement déclenche un email aux admins actifs, avec un lien vers le back-office (`ADMIN_URL`) mais **sans le contenu**, qui reste confidentiel.
 
 ### Traductions
 | Méthode | Route | Accès |

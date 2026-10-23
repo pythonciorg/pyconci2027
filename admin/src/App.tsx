@@ -13,6 +13,7 @@ import OrdersPage from './pages/sales/OrdersPage'
 import ScanPage from './pages/sales/ScanPage'
 import TicketsPage from './pages/sales/TicketsPage'
 import UsersPage from './pages/users/UsersPage'
+import ReportsPage from './pages/reports/ReportsPage'
 
 // Page d'accueil : le premier module autorisé pour le rôle (tableau de bord pour un admin, CFP sinon).
 function Home() {
@@ -77,6 +78,14 @@ export default function App() {
           element={
             <RequireRole roles={['admin', 'staff']}>
               <TicketsPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="reports"
+          element={
+            <RequireRole roles={['admin']}>
+              <ReportsPage />
             </RequireRole>
           }
         />

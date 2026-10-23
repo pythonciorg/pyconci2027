@@ -129,3 +129,16 @@ export interface TicketCategory {
   remaining_quota: number
   sold: number
 }
+
+export type ReportStatus = 'new' | 'in_review' | 'resolved' | 'dismissed'
+
+// Signalement (code de conduite) : anonyme, contact facultatif.
+export interface ConductReport {
+  id: number
+  description: string
+  contact_email: string | null
+  incident_location: string | null
+  status: ReportStatus
+  internal_note: string | null
+  created_at: string
+}
