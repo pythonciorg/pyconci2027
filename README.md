@@ -781,18 +781,63 @@ Seuls les comptes `admin`, `moderator` et `staff` peuvent entrer ; un `participa
 
 Personne ne peut se donner un rôle depuis le site : un compte créé par `POST /auth/register` est toujours `participant`. Les rôles se donnent de deux façons.
 
-**1. Le premier admin, en ligne de commande.** Au tout début il n'existe aucun admin pour en nommer d'autres. Sur la machine qui héberge l'API, à la racine du projet :
+**1. Le premier admin, en ligne de commande.** Au tout début il n'existe aucun admin pour en nommer d'autres : on le crée avec le script `app/create_admin.py`, sur la machine qui héberge l'API.
 
-```bash
-# Avec l'environnement virtuel local
-python -m app.create_admin adresse@exemple.com --name "Awa Koné"
+**Avant de commencer** : la base de données doit tourner (`docker compose up -d db`), et le fichier `.env` doit exister à la racine du projet (il donne l'adresse de la base au script).
 
-# Ou dans Docker
-docker exec -it pyconci_api python -m app.create_admin adresse@exemple.com --name "Awa Koné"
+**Étape 1 — Ouvrir un terminal à la racine du projet** (le dossier qui contient `README.md` et `app/`) :
+
+```powershell
+cd C:\Users\<vous>\Documents\pyconci2027
 ```
 
-- Si le compte **n'existe pas**, il est créé : le mot de passe est demandé au clavier (deux fois, sans s'afficher), 8 caractères minimum.
-- Si le compte **existe déjà** (par exemple créé via le site), il passe simplement `admin`, est réactivé s'il était désactivé, et garde son mot de passe.
+**Étape 2 — Lancer la commande**, en remplaçant l'email et le nom. Choisir la ligne qui correspond à votre terminal :
+
+```powershell
+# Windows, PowerShell
+.\venv\Scripts\python.exe -m app.create_admin awa.kone@exemple.com --name "Awa Koné"
+```
+
+```bat
+:: Windows, invite de commandes (cmd)
+venv\Scripts\python.exe -m app.create_admin awa.kone@exemple.com --name "Awa Koné"
+```
+
+```bash
+# macOS / Linux
+venv/bin/python -m app.create_admin awa.kone@exemple.com --name "Awa Koné"
+
+# Ou si l'API tourne dans Docker (quel que soit le système)
+docker exec -it pyconci_api python -m app.create_admin awa.kone@exemple.com --name "Awa Koné"
+```
+
+Si l'environnement virtuel est déjà activé (`(venv)` au début de la ligne du terminal), `python -m app.create_admin ...` suffit.
+
+**Étape 3 — Répondre aux questions.** Si le compte n'existe pas encore, le script demande le mot de passe deux fois. **Rien ne s'affiche pendant la frappe, c'est normal** : taper le mot de passe puis Entrée.
+
+```text
+Mot de passe du nouveau compte :
+Confirmez le mot de passe :
+Compte awa.kone@exemple.com créé. Il peut se connecter à l'interface d'administration.
+```
+
+Si le compte existait déjà (par exemple créé via le site), aucune question n'est posée : il passe `admin`, est réactivé s'il était désactivé, et garde son mot de passe.
+
+```text
+Compte awa.kone@exemple.com passé en admin. Il peut se connecter à l'interface d'administration.
+```
+
+**Étape 4 — Se connecter** sur http://localhost:5173 avec cet email et ce mot de passe, puis le code reçu par email (voir [Se connecter](#se-connecter)).
+
+| Message ou problème | Cause et solution |
+|---|---|
+| `Erreur : Le mot de passe doit faire au moins 8 caractères` | Relancer la commande avec un mot de passe plus long |
+| `Erreur : Les deux mots de passe ne correspondent pas` | Faute de frappe à la confirmation : relancer la commande |
+| Longue erreur se terminant par `ConnectionRefusedError` ou `getaddrinfo failed` | La base n'est pas joignable : la démarrer (`docker compose up -d db`) et vérifier `DATABASE_URL` dans `.env` |
+| `No module named 'app'` | La commande n'est pas lancée depuis la racine du projet (étape 1) |
+| `python` introuvable ou dossier `venv` absent | Installer d'abord le projet (voir [Installation](#-installation)) |
+
+`python -m app.create_admin --help` affiche l'aide du script.
 
 **2. Les autres membres de l'équipe, depuis le back-office.**
 
