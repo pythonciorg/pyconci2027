@@ -8,6 +8,7 @@ import { homePathFor } from './layout/navigation'
 import DashboardPage from './pages/DashboardPage'
 import LoginPage from './pages/LoginPage'
 import CfpPage from './pages/cfp/CfpPage'
+import CategoriesPage from './pages/sales/CategoriesPage'
 import OrdersPage from './pages/sales/OrdersPage'
 import ScanPage from './pages/sales/ScanPage'
 import TicketsPage from './pages/sales/TicketsPage'
@@ -44,6 +45,14 @@ export default function App() {
           element={
             <RequireRole roles={['admin', 'moderator', 'staff']}>
               <CfpPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="categories"
+          element={
+            <RequireRole roles={['admin']}>
+              <CategoriesPage />
             </RequireRole>
           }
         />

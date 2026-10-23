@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,6 +36,16 @@ async def create_order(
 
     if not ticket_category:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Catégorie de billet introuvable")
+
+    # Période de vente, bornes incluses (Abidjan est à UTC+0 : la date UTC est la date locale).
+    today = datetime.now(timezone.utc).date()
+    if ticket_category.sale_start and today < ticket_category.sale_start:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"La vente de cette catégorie ouvre le {ticket_category.sale_start:%d/%m/%Y}",
+        )
+    if ticket_category.sale_end and today > ticket_category.sale_end:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="La vente de cette catégorie est terminée")
 
     # Quota déjà pris par les commandes encore actives de cette catégorie
     # (ni annulées, ni en échec de paiement).

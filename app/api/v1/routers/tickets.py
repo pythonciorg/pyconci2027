@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -19,6 +20,14 @@ from app.schemas.ticket_category import (
 )
 
 router = APIRouter(prefix="/tickets", tags=["Tickets"])
+
+
+def _check_sale_period(sale_start: date | None, sale_end: date | None) -> None:
+    if sale_start and sale_end and sale_end < sale_start:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="La fin de la vente doit être après son ouverture",
+        )
 
 
 @router.get("/categories", response_model=list[TicketCategoryRead])
@@ -112,6 +121,7 @@ async def creer_categorie(
     db: Annotated[AsyncSession, Depends(get_db)],
     _user=Depends(require_role(UserRole.admin)),
 ):
+    _check_sale_period(categorie_in.sale_start, categorie_in.sale_end)
     categorie = TicketCategory(**categorie_in.model_dump())
     db.add(categorie)
     await db.commit()
@@ -130,7 +140,24 @@ async def modifier_categorie(
     if not categorie:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Catégorie non trouvée")
 
-    for champ, valeur in categorie_in.model_dump(exclude_unset=True).items():
+    changes = categorie_in.model_dump(exclude_unset=True)
+    _check_sale_period(changes.get("sale_start", categorie.sale_start), changes.get("sale_end", categorie.sale_end))
+    if changes.get("quota") is not None:
+        reserved = (
+            await db.execute(
+                select(func.coalesce(func.sum(Order.quantity), 0)).where(
+                    Order.ticket_category_id == categorie.id,
+                    Order.status.notin_(INACTIVE_ORDER_STATUSES),
+                )
+            )
+        ).scalar_one()
+        if changes["quota"] < reserved:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Le quota ne peut pas être inférieur aux {reserved} places déjà réservées",
+            )
+
+    for champ, valeur in changes.items():
         setattr(categorie, champ, valeur)
 
     await db.commit()

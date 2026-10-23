@@ -123,4 +123,9 @@ export interface TicketCategory {
   price: number
   currency: string
   quota: number
+  sale_start: string | null
+  sale_end: string | null
+  // Places encore disponibles (quota moins les commandes actives) et billets émis.
+  remaining_quota: number
+  sold: number
 }

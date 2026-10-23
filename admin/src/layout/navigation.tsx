@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import {
   DashboardOutlined,
+  TagsOutlined,
   QrcodeOutlined,
   ScanOutlined,
   ShoppingCartOutlined,
@@ -22,6 +23,7 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { path: '/dashboard', label: 'Tableau de bord', icon: <DashboardOutlined />, roles: ['admin'] },
   { path: '/cfp', label: 'Propositions CFP', icon: <SolutionOutlined />, roles: ['admin', 'moderator', 'staff'] },
+  { path: '/categories', label: 'Catégories de billets', icon: <TagsOutlined />, roles: ['admin'] },
   { path: '/orders', label: 'Commandes', icon: <ShoppingCartOutlined />, roles: ['admin'] },
   { path: '/scan', label: 'Contrôle des billets', icon: <ScanOutlined />, roles: ['admin', 'staff'] },
   { path: '/tickets', label: 'Billets', icon: <QrcodeOutlined />, roles: ['admin', 'staff'] },

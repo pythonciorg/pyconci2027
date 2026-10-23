@@ -755,7 +755,7 @@ npm install
 npm run dev        # http://localhost:5173, avec l'API démarrée sur http://localhost:8000
 ```
 
-Connexion avec un compte `admin`, `moderator` ou `staff` (email + mot de passe, puis code reçu par email). Écrans disponibles : tableau de bord (ventes comprises), propositions CFP, commandes, billets, contrôle des billets à l'entrée (scan du QR code) et utilisateurs. Le détail (structure, ajout d'un écran) est dans [admin/README.md](admin/README.md).
+Connexion avec un compte `admin`, `moderator` ou `staff` (email + mot de passe, puis code reçu par email). Écrans disponibles : tableau de bord (ventes comprises), propositions CFP, catégories de billets, commandes, billets, contrôle des billets à l'entrée (scan du QR code) et utilisateurs. Le détail (structure, ajout d'un écran) est dans [admin/README.md](admin/README.md).
 
 ---
 
@@ -793,10 +793,10 @@ Connexion avec un compte `admin`, `moderator` ou `staff` (email + mot de passe, 
 | Méthode | Route | Accès |
 |---|---|---|
 | GET | `/tickets/categories` | Public |
-| POST | `/tickets/categories` | Admin |
-| PUT | `/tickets/categories/{id}` | Admin |
+| POST | `/tickets/categories` | Admin (prix ≥ 0, au moins 1 place, clôture après l'ouverture) |
+| PUT | `/tickets/categories/{id}` | Admin (quota jamais sous les places déjà réservées) |
 | GET | `/tickets/{qr_code}/verify` | Admin / Staff |
-| POST | `/orders` | Public / Authentifié optionnel |
+| POST | `/orders` | Public / Authentifié optionnel ; refusé hors de la période de vente de la catégorie |
 | GET | `/orders/{id}` | Propriétaire / Admin / Staff |
 | POST | `/payments` | Public |
 | GET | `/payments/{reference}` | Public |

@@ -149,6 +149,48 @@ async def test_order_tickets_download_and_resend(client, db_session, monkeypatch
 
 
 @pytest.mark.asyncio
+async def test_ticket_categories_rules(client, db_session):
+    token = await login_as(client, db_session, "admin@pyconci.ci", "admin")
+    today = datetime.now(timezone.utc).date()
+
+    invalid = {"name": "VIP", "price": -1, "quota": 0}
+    assert (await client.post("/tickets/categories", json=invalid, headers=auth(token))).status_code == 422
+    reversed_dates = {"name": "VIP", "price": 50000, "quota": 10, "sale_start": "2027-05-10", "sale_end": "2027-05-01"}
+    assert (await client.post("/tickets/categories", json=reversed_dates, headers=auth(token))).status_code == 400
+
+    # Le quota ne descend pas sous les places réservées : 1 payée + 1 en attente = 2.
+    order, _ = await _paid_order_with_ticket(db_session)
+    db_session.add(
+        Order(
+            customer_name="Yao",
+            customer_email="yao@client.ci",
+            customer_phone="+2250700000001",
+            ticket_category_id=order.ticket_category_id,
+            quantity=1,
+            total_amount=15000,
+            status=OrderStatus.pending,
+        )
+    )
+    await db_session.commit()
+    category_url = f"/tickets/categories/{order.ticket_category_id}"
+    too_low = await client.put(category_url, json={"quota": 1}, headers=auth(token))
+    assert too_low.status_code == 400
+    response = await client.put(category_url, json={"quota": 2, "price": 20000}, headers=auth(token))
+    assert response.status_code == 200
+    assert response.json()["quota"] == 2 and response.json()["price"] == 20000
+
+    # La période de vente est appliquée aux commandes.
+    buyer = {"customer_name": "Awa", "customer_email": "awa@client.ci", "customer_phone": "+2250700000000", "quantity": 1}
+    future = {"name": "Early", "price": 5000, "quota": 10, "sale_start": str(today + timedelta(days=3))}
+    closed = {"name": "Late", "price": 5000, "quota": 10, "sale_end": str(today - timedelta(days=1))}
+    open_now = {"name": "Open", "price": 5000, "quota": 10, "sale_start": str(today), "sale_end": str(today)}
+    for body, expected in ((future, 400), (closed, 400), (open_now, 200)):
+        category = (await client.post("/tickets/categories", json=body, headers=auth(token))).json()
+        response = await client.post("/orders", json={**buyer, "ticket_category_id": category["id"]})
+        assert response.status_code == expected, (body["name"], response.text)
+
+
+@pytest.mark.asyncio
 async def test_ticket_scan_at_entrance(client, db_session):
     staff_token = await login_as(client, db_session, "staff@pyconci.ci", "staff")
     participant_token = await login_as(client, db_session, "awa@client.ci", "participant")

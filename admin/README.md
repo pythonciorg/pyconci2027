@@ -45,7 +45,8 @@ Ensuite, un admin donne les rôles moderator / staff depuis l'écran **Utilisate
 |---|:-:|:-:|:-:|
 | Tableau de bord (`/dashboard`) | ✅ | | |
 | Propositions CFP (`/cfp`) : statut et note interne | ✅ | ✅ | ✅ |
-| Commandes (`/orders`) | ✅ | | |
+| Catégories de billets (`/categories`) : prix, places, période de vente | ✅ | | |
+| Commandes (`/orders`) : renvoi et téléchargement des billets | ✅ | | |
 | Contrôle des billets (`/scan`) | ✅ | | ✅ |
 | Billets (`/tickets`) | ✅ (modification) | | ✅ (lecture) |
 | Utilisateurs (`/users`) : rôle, activation | ✅ | | |
@@ -93,7 +94,8 @@ admin/
         │   ├── CfpPage.tsx # Liste, filtres, fiche détaillée, note interne, changement de statut
         │   └── status.ts   # Libellés et couleurs des statuts
         ├── sales/
-        │   ├── OrdersPage.tsx  # Commandes : recherche, filtres, fiche client et paiement
+        │   ├── CategoriesPage.tsx # Catégories : prix, places, période de vente
+        │   ├── OrdersPage.tsx  # Commandes : recherche, filtres, fiche client et paiement, renvoi des billets
         │   ├── ScanPage.tsx    # Contrôle à l'entrée : caméra ou saisie du code
         │   ├── TicketsPage.tsx # Billets : recherche, changement de statut avec note
         │   └── status.ts       # Libellés et couleurs des statuts de commande et de billet
