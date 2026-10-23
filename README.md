@@ -30,6 +30,7 @@
 - [Migrations de base de données](#-migrations-de-base-de-données)
 - [Intégration front-end](#-intégration-front-end)
 - [Interface d'administration](#-interface-dadministration)
+  - [Devenir admin](#devenir-admin)
 - [Liste complète des endpoints](#-liste-complète-des-endpoints)
 - [État du projet](#-état-du-projet)
 
@@ -242,10 +243,12 @@ Les tokens ne sont jamais renvoyés par `/auth/register` ni `/auth/login` : il f
 
 | Rôle | Usage |
 |---|---|
-| `participant` | Utilisateur standard (par défaut à l'inscription) |
-| `staff` | Accès à certaines opérations opérationnelles (vérification de billets, programme) |
-| `moderator` | Accès à la modération du CFP |
-| `admin` | Accès complet au back-office |
+| `participant` | Utilisateur standard (par défaut à l'inscription) ; n'a pas accès au back-office |
+| `staff` | Accueil : scan des billets à l'entrée, consultation des billets, relecture du CFP, programme |
+| `moderator` | Relecture du CFP |
+| `admin` | Accès complet au back-office, et seul à pouvoir donner un rôle |
+
+Pour obtenir un rôle autre que `participant`, voir [Devenir admin](#devenir-admin).
 
 Les routes protégées utilisent la dépendance `require_role(...)`, qui accepte un ou plusieurs rôles autorisés.
 
@@ -748,15 +751,62 @@ docker exec -it pyconci_api alembic downgrade <revision>
 
 ## 🖥 Interface d'administration
 
-Le back-office de l'équipe d'organisation est une application React (Vite + TypeScript + Ant Design) dans le dossier [`admin/`](admin/README.md).
+Le back-office est l'outil de l'équipe d'organisation : suivre les ventes, gérer la billetterie, relire les propositions CFP, traiter les signalements et contrôler les billets à l'entrée. C'est une application React (Vite + TypeScript + Ant Design) séparée du site public, dans le dossier [`admin/`](admin/README.md).
+
+### Lancer le back-office
+
+L'API doit tourner (voir [Lancer le projet](#-lancer-le-projet)), puis :
 
 ```bash
 cd admin
-npm install
-npm run dev        # http://localhost:5173, avec l'API démarrée sur http://localhost:8000
+npm install        # la première fois seulement
+npm run dev        # http://localhost:5173
 ```
 
-Connexion avec un compte `admin`, `moderator` ou `staff` (email + mot de passe, puis code reçu par email). Écrans disponibles : tableau de bord (ventes comprises), propositions CFP, catégories de billets, commandes, billets, signalements, contrôle des billets à l'entrée (scan du QR code) et utilisateurs. Le détail (structure, ajout d'un écran) est dans [admin/README.md](admin/README.md).
+### Qui voit quoi
+
+Seuls les comptes `admin`, `moderator` et `staff` peuvent entrer ; un `participant` est refusé à la connexion. Chacun ne voit dans le menu que les écrans de son rôle, et l'API vérifie elle-même le rôle sur chaque route : masquer un menu n'est qu'un confort.
+
+| Écran | admin | moderator | staff |
+|---|:-:|:-:|:-:|
+| Tableau de bord (ventes, remplissage, CFP) | ✅ | | |
+| Propositions CFP (statut, note interne) | ✅ | ✅ | ✅ |
+| Catégories de billets, commandes | ✅ | | |
+| Contrôle des billets à l'entrée (scan) | ✅ | | ✅ |
+| Billets | ✅ modification | | ✅ lecture |
+| Signalements (code de conduite) | ✅ | | |
+| Utilisateurs (rôles, activation) | ✅ | | |
+
+### Devenir admin
+
+Personne ne peut se donner un rôle depuis le site : un compte créé par `POST /auth/register` est toujours `participant`. Les rôles se donnent de deux façons.
+
+**1. Le premier admin, en ligne de commande.** Au tout début il n'existe aucun admin pour en nommer d'autres. Sur la machine qui héberge l'API, à la racine du projet :
+
+```bash
+# Avec l'environnement virtuel local
+python -m app.create_admin adresse@exemple.com --name "Awa Koné"
+
+# Ou dans Docker
+docker exec -it pyconci_api python -m app.create_admin adresse@exemple.com --name "Awa Koné"
+```
+
+- Si le compte **n'existe pas**, il est créé : le mot de passe est demandé au clavier (deux fois, sans s'afficher), 8 caractères minimum.
+- Si le compte **existe déjà** (par exemple créé via le site), il passe simplement `admin`, est réactivé s'il était désactivé, et garde son mot de passe.
+
+**2. Les autres membres de l'équipe, depuis le back-office.**
+
+1. La personne crée son compte comme un participant (inscription sur le site, ou `POST /auth/register` dans `/docs`).
+2. Un admin ouvre l'écran **Utilisateurs**, la retrouve par son email et choisit son rôle : `staff` pour l'accueil et le scan des billets, `moderator` pour relire le CFP, `admin` pour tout le reste.
+3. Elle se déconnecte puis se reconnecte : son nouveau rôle s'applique.
+
+Garde-fous : un admin ne peut ni retirer son propre rôle `admin`, ni désactiver son propre compte (impossible de s'enfermer dehors). Pour retirer l'accès à quelqu'un, repasser son rôle à `participant` ou désactiver son compte dans **Utilisateurs**.
+
+### Se connecter
+
+Email et mot de passe, puis un **code à 6 chiffres reçu par email** (valable 10 minutes, « Renvoyer le code » possible après 60 secondes). En développement, sans `SMTP_HOST` dans `.env`, aucun email ne part : le code s'affiche dans la console où tourne l'API.
+
+Le détail technique (structure du code, ajout d'un écran, charte graphique, contrôle des billets en HTTPS) est dans [admin/README.md](admin/README.md).
 
 ---
 
