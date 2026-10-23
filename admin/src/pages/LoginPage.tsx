@@ -119,7 +119,7 @@ export default function LoginPage() {
       <Flex align="center" justify="center" style={{ flex: 1, padding: 16 }}>
       <Card style={{ width: '100%', maxWidth: 420, border: 'none', boxShadow: '0 10px 40px rgba(17, 49, 44, 0.08)' }} styles={{ body: { padding: 32 } }}>
         {!screens.md && (
-          <img src="/logo.png" alt="PyCon Abidjan 2027" style={{ width: 200, display: 'block', margin: '0 auto 16px' }} />
+          <img src="/logos.png" alt="PyCon Abidjan 2027" style={{ width: 200, display: 'block', margin: '0 auto 16px' }} />
         )}
         <Typography.Title level={3} style={{ marginTop: 0, color: BRAND.green }}>
           Connexion

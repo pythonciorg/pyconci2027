@@ -77,7 +77,7 @@ export default function AdminLayout() {
             <img src="/favicon.png" alt="PyCon CI" style={{ width: 40, height: 40, margin: '20px auto 16px' }} />
           ) : (
             <div style={{ background: BRAND.white, borderRadius: 16, margin: '20px 16px 24px', padding: '10px 12px' }}>
-              <img src="/logo.png" alt="PyCon Abidjan 2027" style={{ width: '100%', display: 'block' }} />
+              <img src="/logos.png" alt="PyCon Abidjan 2027" style={{ width: '100%', display: 'block' }} />
             </div>
           )}
 
