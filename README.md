@@ -752,7 +752,7 @@ npm install
 npm run dev        # http://localhost:5173, avec l'API démarrée sur http://localhost:8000
 ```
 
-Connexion avec un compte `admin`, `moderator` ou `staff` (email + mot de passe, puis code reçu par email). Écrans disponibles : tableau de bord (ventes comprises), propositions CFP, commandes, billets et utilisateurs. Le détail (structure, ajout d'un écran) est dans [admin/README.md](admin/README.md).
+Connexion avec un compte `admin`, `moderator` ou `staff` (email + mot de passe, puis code reçu par email). Écrans disponibles : tableau de bord (ventes comprises), propositions CFP, commandes, billets, contrôle des billets à l'entrée (scan du QR code) et utilisateurs. Le détail (structure, ajout d'un écran) est dans [admin/README.md](admin/README.md).
 
 ---
 

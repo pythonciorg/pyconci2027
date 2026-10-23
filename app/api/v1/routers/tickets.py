@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select, func, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.api.v1.deps import require_role
 from app.db.session import get_db
@@ -77,31 +78,31 @@ async def verify_ticket(
         .values(status=TicketStatus.used)
         .returning(Ticket)
     )
-    ticket = result.scalar_one_or_none()
-
-    if ticket:
+    valid = result.scalar_one_or_none() is not None
+    if valid:
         await db.commit()
-        return TicketVerifyResponse(
-            ticket_id=ticket.id,
-            status=ticket.status.value,
-            order_id=ticket.order_id,
-            valid=True,
-            message="Billet validé avec succès",
-        )
+    else:
+        await db.rollback()
 
-    await db.rollback()
-    query = await db.execute(select(Ticket).filter_by(qr_code=qr_code))
-    existing_ticket = query.scalar_one_or_none()
+    query = await db.execute(
+        select(Ticket)
+        .options(selectinload(Ticket.order).selectinload(Order.ticket_category))
+        .filter_by(qr_code=qr_code)
+    )
+    ticket = query.scalar_one_or_none()
 
-    if not existing_ticket:
+    if not ticket:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Billet introuvable")
 
     return TicketVerifyResponse(
-        ticket_id=existing_ticket.id,
-        status=existing_ticket.status.value,
-        order_id=existing_ticket.order_id,
-        valid=False,
-        message="Billet invalide ou déjà utilisé",
+        ticket_id=ticket.id,
+        status=ticket.status.value,
+        order_id=ticket.order_id,
+        valid=valid,
+        message="Billet validé avec succès" if valid else "Billet invalide ou déjà utilisé",
+        customer_name=ticket.order.customer_name,
+        category_name=ticket.order.ticket_category.name,
+        note=ticket.note,
     )
 
 

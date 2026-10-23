@@ -105,6 +105,18 @@ export interface AdminTicket {
   category_name: string
 }
 
+// Réponse de GET /tickets/{code}/verify (un succès marque le billet « utilisé »).
+export interface TicketVerifyResult {
+  ticket_id: number
+  status: TicketStatus
+  order_id: number
+  valid: boolean
+  message: string
+  customer_name: string | null
+  category_name: string | null
+  note: string | null
+}
+
 export interface TicketCategory {
   id: number
   name: string

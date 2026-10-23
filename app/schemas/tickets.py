@@ -48,3 +48,7 @@ class TicketVerifyResponse(BaseModel):
     order_id: int
     valid: bool
     message: str
+    # Pour que le staff vérifie à l'entrée que le billet est bien celui de la personne.
+    customer_name: str | None = None
+    category_name: str | None = None
+    note: str | None = None

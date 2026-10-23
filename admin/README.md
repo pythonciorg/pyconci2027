@@ -46,10 +46,23 @@ Ensuite, un admin donne les rôles moderator / staff depuis l'écran **Utilisate
 | Tableau de bord (`/dashboard`) | ✅ | | |
 | Propositions CFP (`/cfp`) : statut et note interne | ✅ | ✅ | ✅ |
 | Commandes (`/orders`) | ✅ | | |
+| Contrôle des billets (`/scan`) | ✅ | | ✅ |
 | Billets (`/tickets`) | ✅ (modification) | | ✅ (lecture) |
 | Utilisateurs (`/users`) : rôle, activation | ✅ | | |
 
 Après connexion, chacun arrive sur le premier écran auquel il a accès. Masquer un menu n'est que du confort : c'est l'API (`require_role`) qui protège réellement chaque route.
+
+## Contrôle des billets à l'entrée
+
+L'écran `/scan` est fait pour un téléphone : il ouvre la caméra arrière et lit le QR code du billet. Le verdict s'affiche en grand, avec le nom du titulaire pour vérifier son identité :
+
+- **vert** : entrée autorisée, le billet passe à « utilisé » ;
+- **orange** : billet déjà utilisé (deuxième passage, ou billet copié) ;
+- **rouge** : billet annulé ou inconnu.
+
+Un champ permet de saisir le code à la main si la caméra ne lit pas le QR code. Les 20 derniers scans restent affichés.
+
+**La caméra exige HTTPS.** Elle fonctionne sur `http://localhost`, mais pas sur `http://192.168.x.x:5173` depuis un téléphone. Le jour J, l'interface doit donc être servie en HTTPS. Pour un remboursement ou une erreur de scan, un admin remet le billet à « valide » depuis l'écran **Billets**.
 
 ## Organisation du code
 
@@ -81,6 +94,7 @@ admin/
         │   └── status.ts   # Libellés et couleurs des statuts
         ├── sales/
         │   ├── OrdersPage.tsx  # Commandes : recherche, filtres, fiche client et paiement
+        │   ├── ScanPage.tsx    # Contrôle à l'entrée : caméra ou saisie du code
         │   ├── TicketsPage.tsx # Billets : recherche, changement de statut avec note
         │   └── status.ts       # Libellés et couleurs des statuts de commande et de billet
         └── users/

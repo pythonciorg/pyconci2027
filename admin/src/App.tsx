@@ -9,6 +9,7 @@ import DashboardPage from './pages/DashboardPage'
 import LoginPage from './pages/LoginPage'
 import CfpPage from './pages/cfp/CfpPage'
 import OrdersPage from './pages/sales/OrdersPage'
+import ScanPage from './pages/sales/ScanPage'
 import TicketsPage from './pages/sales/TicketsPage'
 import UsersPage from './pages/users/UsersPage'
 
@@ -51,6 +52,14 @@ export default function App() {
           element={
             <RequireRole roles={['admin']}>
               <OrdersPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="scan"
+          element={
+            <RequireRole roles={['admin', 'staff']}>
+              <ScanPage />
             </RequireRole>
           }
         />

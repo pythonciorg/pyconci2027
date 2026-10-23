@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import {
   DashboardOutlined,
   QrcodeOutlined,
+  ScanOutlined,
   ShoppingCartOutlined,
   SolutionOutlined,
   TeamOutlined,
@@ -22,6 +23,7 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/dashboard', label: 'Tableau de bord', icon: <DashboardOutlined />, roles: ['admin'] },
   { path: '/cfp', label: 'Propositions CFP', icon: <SolutionOutlined />, roles: ['admin', 'moderator', 'staff'] },
   { path: '/orders', label: 'Commandes', icon: <ShoppingCartOutlined />, roles: ['admin'] },
+  { path: '/scan', label: 'Contrôle des billets', icon: <ScanOutlined />, roles: ['admin', 'staff'] },
   { path: '/tickets', label: 'Billets', icon: <QrcodeOutlined />, roles: ['admin', 'staff'] },
   { path: '/users', label: 'Utilisateurs', icon: <TeamOutlined />, roles: ['admin'] },
 ]
