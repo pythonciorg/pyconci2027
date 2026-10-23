@@ -1,8 +1,10 @@
 import time
 import pytest
+from sqlalchemy import select
 
+from app.models.ticket import Ticket
 from app.models.ticket_category import TicketCategory
-from app.models.order import Order
+from app.models.order import Order, OrderStatus
 import app.api.v1.routers.payments as payments_module
 
 
@@ -165,19 +167,41 @@ async def test_webhook_payment_success_flow(client, db_session, monkeypatch):
     category = await _create_ticket_category(db_session)
     order = await _create_order(db_session, category, quantity=2)
 
+    from app.services import ticket_pdf
+
     fake_client = FakeGeniusPayClient(valid_signature=True)
     monkeypatch.setattr(payments_module, "get_geniuspay_client", lambda: fake_client)
-    monkeypatch.setattr(payments_module, "send_notification_email", lambda *a, **kw: None)
+    sent = []
+    monkeypatch.setattr(ticket_pdf, "send_notification_email", lambda *a, **kw: sent.append(kw))
 
-    response = await client.post(
-        "/payments/webhook/geniuspay",
-        json={"metadata": {"order_id": order.id}},
-        headers={
-            "x-webhook-signature": "fake",
-            "x-webhook-timestamp": str(int(time.time())),
-            "x-webhook-event": "payment.success",
-        },
-    )
+    async def send_webhook(event="payment.success"):
+        return await client.post(
+            "/payments/webhook/geniuspay",
+            json={"metadata": {"order_id": order.id}},
+            headers={
+                "x-webhook-signature": "fake",
+                "x-webhook-timestamp": str(int(time.time())),
+                "x-webhook-event": event,
+            },
+        )
 
+    response = await send_webhook()
     assert response.status_code == 200
     assert response.json()["event"] == "payment.success"
+
+    # Un seul email, avec un PDF d'une page par billet.
+    assert len(sent) == 1
+    assert sent[0]["recipient"] == order.customer_email
+    [attachment] = sent[0]["attachments"]
+    assert attachment["filename"].endswith(".pdf")
+    assert attachment["content"].startswith(b"%PDF")
+    assert attachment["content"].count(b"/Type /Page\n") == 2
+
+    # Webhook rejoué, puis échec arrivé en retard : rien ne change.
+    assert (await send_webhook()).json()["already_processed"] is True
+    assert (await send_webhook("payment.failed")).json()["already_processed"] is True
+    assert len(sent) == 1
+    tickets = (await db_session.execute(select(Ticket).where(Ticket.order_id == order.id))).scalars().all()
+    assert len(tickets) == 2
+    await db_session.refresh(order)
+    assert order.status == OrderStatus.paid

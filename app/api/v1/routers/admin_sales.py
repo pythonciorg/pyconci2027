@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -11,6 +11,7 @@ from app.models.order import Order, OrderStatus
 from app.models.ticket import Ticket, TicketStatus
 from app.models.user import UserRole
 from app.schemas.admin import AdminOrderRead, AdminTicketRead, AdminTicketUpdate, Page
+from app.services.ticket_pdf import build_tickets_pdf, send_tickets_email, tickets_pdf_filename
 
 router = APIRouter(prefix="/admin", tags=["Admin - Ventes"])
 
@@ -79,6 +80,58 @@ async def list_orders(
         .limit(page_size)
     )
     return Page(items=[_order_row(order) for order in result.scalars().all()], total=total)
+
+
+async def _order_with_active_tickets(db: AsyncSession, order_id: int) -> tuple[Order, list[Ticket]]:
+    """La commande et ses billets non annulés (ceux qu'on peut remettre au client)."""
+    result = await db.execute(
+        select(Order)
+        .options(selectinload(Order.ticket_category), selectinload(Order.tickets))
+        .where(Order.id == order_id)
+    )
+    order = result.scalar_one_or_none()
+    if not order:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Commande introuvable")
+    tickets = sorted((t for t in order.tickets if t.status != TicketStatus.cancelled), key=lambda t: t.id)
+    if order.status != OrderStatus.paid or not tickets:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cette commande n'a aucun billet à remettre")
+    return order, tickets
+
+
+@router.get(
+    "/orders/{order_id}/tickets.pdf",
+    summary="Télécharger les billets d'une commande",
+    description="Le même PDF que celui envoyé au client (billets annulés exclus).",
+    response_class=Response,
+)
+async def download_order_tickets(
+    order_id: int,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _user=Depends(require_role(UserRole.admin)),
+):
+    order, tickets = await _order_with_active_tickets(db, order_id)
+    return Response(
+        content=build_tickets_pdf(order, tickets),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{tickets_pdf_filename(order)}"'},
+    )
+
+
+@router.post(
+    "/orders/{order_id}/resend-tickets",
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Renvoyer les billets au client",
+    description="Renvoie par email le PDF des billets non annulés, par exemple si le client a perdu le premier email.",
+)
+async def resend_order_tickets(
+    order_id: int,
+    background_tasks: BackgroundTasks,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _user=Depends(require_role(UserRole.admin)),
+):
+    order, tickets = await _order_with_active_tickets(db, order_id)
+    send_tickets_email(background_tasks, order, tickets, resent=True)
+    return {"detail": f"Billets renvoyés à {order.customer_email}"}
 
 
 def _ticket_row(ticket: Ticket) -> AdminTicketRead:

@@ -155,6 +155,9 @@ Renseigner ensuite les valeurs réelles dans `.env` (voir section suivante).
 | `SMTP_FROM` | Expéditeur affiché (par défaut : `SMTP_USER`) | `PyCon CI <adresse@gmail.com>` |
 | `SMTP_STARTTLS` | Chiffrement STARTTLS (port 587) | `true` |
 | `SMTP_USE_SSL` | Connexion SSL directe (port 465) | `false` |
+| `EVENT_NAME` | Nom de l'événement, imprimé sur les billets PDF | `PyCon Côte d'Ivoire 2027` |
+| `EVENT_DATES` | Dates imprimées sur les billets | `14 et 15 mai 2027` |
+| `EVENT_VENUE` | Lieu imprimé sur les billets | `Abidjan, Palais de la Culture` |
 | `GENIUSPAY_API_KEY` | Clé API du prestataire de paiement | `pk_sandbox_...` |
 | `GENIUSPAY_API_SECRET` | Secret API GeniusPay | `sk_sandbox_...` |
 | `GENIUSPAY_WEBHOOK_SECRET` | Secret de vérification des webhooks | `wh_sandbox_...` |
@@ -797,7 +800,14 @@ Connexion avec un compte `admin`, `moderator` ou `staff` (email + mot de passe, 
 | GET | `/orders/{id}` | Propriétaire / Admin / Staff |
 | POST | `/payments` | Public |
 | GET | `/payments/{reference}` | Public |
-| POST | `/payments/webhook/geniuspay` | Prestataire (signature vérifiée) |
+| POST | `/payments/webhook/geniuspay` | Prestataire (signature vérifiée) ; un webhook déjà traité est ignoré |
+| GET | `/admin/orders` | Admin |
+| GET | `/admin/orders/{id}/tickets.pdf` | Admin (billets non annulés, en PDF) |
+| POST | `/admin/orders/{id}/resend-tickets` | Admin (renvoie le PDF par email) |
+| GET | `/admin/tickets` | Admin / Staff |
+| PATCH | `/admin/tickets/{id}` | Admin |
+
+Après le paiement, le client reçoit un email « Vos billets » avec un PDF joint, une page par billet : nom de l'événement, dates, lieu, titulaire, catégorie, QR code et code en clair. Les dates et le lieu viennent de `EVENT_DATES` et `EVENT_VENUE`.
 
 ### Programme
 | Méthode | Route | Accès |

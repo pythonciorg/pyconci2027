@@ -123,6 +123,32 @@ async def test_tickets_list_and_cancel(client, db_session):
 
 
 @pytest.mark.asyncio
+async def test_order_tickets_download_and_resend(client, db_session, monkeypatch):
+    from app.services import ticket_pdf
+
+    sent = []
+    monkeypatch.setattr(ticket_pdf, "send_notification_email", lambda *a, **kw: sent.append(kw))
+    admin_token = await login_as(client, db_session, "admin@pyconci.ci", "admin")
+    staff_token = await login_as(client, db_session, "staff@pyconci.ci", "staff")
+    order, _ = await _paid_order_with_ticket(db_session)
+    pending, _ = await _paid_order_with_ticket(db_session, email="yao@client.ci", status=OrderStatus.pending)
+
+    pdf = await client.get(f"/admin/orders/{order.id}/tickets.pdf", headers=auth(admin_token))
+    assert pdf.status_code == 200
+    assert pdf.headers["content-type"] == "application/pdf"
+    assert pdf.content.startswith(b"%PDF")
+
+    resend = await client.post(f"/admin/orders/{order.id}/resend-tickets", headers=auth(admin_token))
+    assert resend.status_code == 202
+    assert [email["recipient"] for email in sent] == ["awa@client.ci"]
+
+    # Pas de billets à remettre pour une commande non payée ; réservé aux admins.
+    assert (await client.post(f"/admin/orders/{pending.id}/resend-tickets", headers=auth(admin_token))).status_code == 400
+    assert (await client.post(f"/admin/orders/{order.id}/resend-tickets", headers=auth(staff_token))).status_code == 403
+    assert len(sent) == 1
+
+
+@pytest.mark.asyncio
 async def test_ticket_scan_at_entrance(client, db_session):
     staff_token = await login_as(client, db_session, "staff@pyconci.ci", "staff")
     participant_token = await login_as(client, db_session, "awa@client.ci", "participant")

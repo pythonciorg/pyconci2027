@@ -19,3 +19,4 @@ email-validator
 slowapi>=0.1.9
 Pillow>=10.0.0
 deepl>=1.18.0
+reportlab>=4.0

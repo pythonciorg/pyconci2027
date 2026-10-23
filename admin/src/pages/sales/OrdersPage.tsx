@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { Alert, Card, Descriptions, Drawer, Flex, Input, Select, Table, Tag, Typography } from 'antd'
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
+import { App, Alert, Button, Card, Descriptions, Drawer, Flex, Input, Popconfirm, Select, Table, Tag, Typography } from 'antd'
+import { DownloadOutlined, MailOutlined } from '@ant-design/icons'
 import type { TableColumnsType } from 'antd'
 import { useNavigate } from 'react-router-dom'
 
@@ -12,6 +13,7 @@ import { ORDER_STATUSES, ORDER_STATUS_META } from './status'
 const PAGE_SIZE = 20
 
 export default function OrdersPage() {
+  const { message } = App.useApp()
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<OrderStatus | undefined>()
@@ -32,6 +34,27 @@ export default function OrdersPage() {
   const categories = useQuery({
     queryKey: ['ticket-categories'],
     queryFn: () => api<TicketCategory[]>('/tickets/categories', { auth: false }),
+  })
+
+  const resendTickets = useMutation({
+    mutationFn: (order: AdminOrder) =>
+      api<{ detail: string }>(`/admin/orders/${order.id}/resend-tickets`, { method: 'POST' }),
+    onSuccess: (data) => message.success(data.detail),
+    onError: (err) => message.error(err.message),
+  })
+
+  const downloadTickets = useMutation({
+    mutationFn: (order: AdminOrder) =>
+      api<Blob>(`/admin/orders/${order.id}/tickets.pdf`, { responseType: 'blob' }),
+    onSuccess: (pdf, order) => {
+      const url = URL.createObjectURL(pdf)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `billets_commande_${order.id}.pdf`
+      link.click()
+      URL.revokeObjectURL(url)
+    },
+    onError: (err) => message.error(err.message),
   })
 
   // Tout changement de filtre ramène à la première page.
@@ -153,6 +176,29 @@ export default function OrdersPage() {
                 )}
               </Descriptions.Item>
             </Descriptions>
+
+            {selected.status === 'payé' && selected.tickets_count > 0 && (
+              <Flex wrap gap={8}>
+                <Popconfirm
+                  title="Renvoyer les billets ?"
+                  description={`Un email avec le PDF sera envoyé à ${selected.customer_email}.`}
+                  okText="Renvoyer"
+                  cancelText="Annuler"
+                  onConfirm={() => resendTickets.mutateAsync(selected)}
+                >
+                  <Button icon={<MailOutlined />} loading={resendTickets.isPending}>
+                    Renvoyer les billets
+                  </Button>
+                </Popconfirm>
+                <Button
+                  icon={<DownloadOutlined />}
+                  loading={downloadTickets.isPending}
+                  onClick={() => downloadTickets.mutate(selected)}
+                >
+                  Télécharger le PDF
+                </Button>
+              </Flex>
+            )}
 
             <Descriptions column={1} size="small" bordered title="Paiement">
               <Descriptions.Item label="Référence">{selected.payment_reference ?? '—'}</Descriptions.Item>

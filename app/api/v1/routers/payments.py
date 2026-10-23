@@ -13,9 +13,8 @@ from app.models.ticket import Ticket, TicketStatus
 from app.models.ticket_category import TicketCategory
 from app.schemas.payments import PaymentCreateRequest, PaymentStatusRead
 from app.services.geniuspay_client import GeniusPayClientError, get_geniuspay_client
-from app.services.qrcode_service import generate_qr_code
+from app.services.ticket_pdf import send_tickets_email
 from app.services.ticket_service import create_tickets_for_order
-from app.tasks.email_tasks import send_notification_email
 
 settings = get_settings()
 router = APIRouter(prefix="/payments", tags=["Payments"])
@@ -133,6 +132,11 @@ async def geniuspay_webhook(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Commande introuvable")
 
     event_type = x_webhook_event
+    # GeniusPay peut renvoyer un webhook déjà traité : une commande payée ne doit ni recevoir
+    # une deuxième série de billets, ni repasser en échec sur un événement arrivé en retard.
+    if order.status == OrderStatus.paid:
+        return {"received": True, "event": event_type, "already_processed": True}
+
     if event_type == "payment.success":
         order.status = OrderStatus.paid
         payment = await db.execute(select(Payment).filter_by(order_id=order.id))
@@ -142,18 +146,8 @@ async def geniuspay_webhook(
             payment_obj.completed_at = datetime.utcnow()
         tickets = await create_tickets_for_order(order, db)
         await db.commit()
-        await db.refresh(order)
-        attachments = []
-        for ticket in tickets:
-            qr_bytes = generate_qr_code(ticket.qr_code)
-            attachments.append({"filename": f"ticket_{ticket.id}.png", "content": qr_bytes})
-        send_notification_email(
-            background_tasks,
-            recipient=order.customer_email,
-            subject="Paiement confirmé",
-            message="Votre commande a été payée avec succès. Vous recevrez vos e-billets bientôt.",
-            attachments=attachments,
-        )
+        await db.refresh(order, attribute_names=["ticket_category"])
+        send_tickets_email(background_tasks, order, tickets)
     elif event_type in {"payment.failed", "payment.expired", "payment.cancelled"}:
         order.status = OrderStatus.failed
         # Le quota n'a jamais été décrémenté à la commande (voir orders.py) —

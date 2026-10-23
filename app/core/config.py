@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     smtp_from: str | None = Field(None, env="SMTP_FROM")
     smtp_starttls: bool = Field(True, env="SMTP_STARTTLS")
     smtp_use_ssl: bool = Field(False, env="SMTP_USE_SSL")
+    # Imprimés sur les billets PDF.
+    event_name: str = Field("PyCon Côte d'Ivoire 2027", env="EVENT_NAME")
+    event_dates: str = Field("Dates à confirmer", env="EVENT_DATES")
+    event_venue: str = Field("Abidjan, lieu à confirmer", env="EVENT_VENUE")
 
     class Config:
         # Le dernier fichier l'emporte : .env doit venir après .env.example.

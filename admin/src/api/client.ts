@@ -18,6 +18,8 @@ type RequestOptions = {
   body?: unknown
   // false pour les routes publiques (login, verify…) : pas de token, pas de rafraîchissement.
   auth?: boolean
+  // 'blob' pour un fichier (PDF…) au lieu de JSON.
+  responseType?: 'json' | 'blob'
 }
 
 let onUnauthorized: () => void = () => {}
@@ -96,5 +98,6 @@ export async function api<T>(path: string, options: RequestOptions = {}, retried
   }
 
   if (res.status === 204) return undefined as T
+  if (options.responseType === 'blob') return (await res.blob()) as T
   return (await res.json()) as T
 }
