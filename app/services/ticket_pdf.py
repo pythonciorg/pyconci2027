@@ -16,7 +16,9 @@ from app.models.order import Order
 from app.models.ticket import Ticket
 from app.tasks.email_tasks import send_notification_email
 
-ORANGE = HexColor("#f77f00")  # couleur principale, la même que l'interface d'administration
+# Charte PyCon CI 2027, la même que l'interface d'administration.
+BRAND_GREEN = HexColor("#11312c")
+BRAND_AMBER = HexColor("#ffbc55")
 INK = HexColor("#1f1f1f")
 MUTED = HexColor("#6b6b6b")
 BORDER = HexColor("#d9d9d9")
@@ -85,7 +87,7 @@ def _draw_ticket(pdf: Canvas, order: Order, ticket: Ticket, index: int, total: i
     pdf.setStrokeColor(BORDER)
     pdf.setLineWidth(1)
     pdf.roundRect(MARGIN, card_bottom, CARD_WIDTH, card_top - card_bottom, 12, stroke=1, fill=0)
-    pdf.setFillColor(ORANGE)
+    pdf.setFillColor(BRAND_GREEN)
     pdf.roundRect(MARGIN, card_top - HEADER_HEIGHT, CARD_WIDTH, HEADER_HEIGHT, 12, stroke=0, fill=1)
     # Coins inférieurs du bandeau à angle droit.
     pdf.rect(MARGIN, card_top - HEADER_HEIGHT, CARD_WIDTH, 12, stroke=0, fill=1)
@@ -93,6 +95,7 @@ def _draw_ticket(pdf: Canvas, order: Order, ticket: Ticket, index: int, total: i
     pdf.setFillColor(white)
     pdf.setFont("Helvetica-Bold", 24)
     pdf.drawString(MARGIN + 24, card_top - 44, settings.event_name)
+    pdf.setFillColor(BRAND_AMBER)
     pdf.setFont("Helvetica", 12)
     label = "Billet d'entrée" if total == 1 else f"Billet d'entrée {index} / {total}"
     pdf.drawString(MARGIN + 24, card_top - 66, label)

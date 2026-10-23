@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useSearchParams } from 'react-router-dom'
 import { Button, Result } from 'antd'
 
 import { useAuth } from './auth/AuthContext'
@@ -19,6 +19,12 @@ import ReportsPage from './pages/reports/ReportsPage'
 function Home() {
   const { user } = useAuth()
   return <Navigate to={user ? homePathFor(user.role) : '/login'} replace />
+}
+
+// Recréé à chaque recherche (?q=…) lancée depuis la barre du haut, même si l'écran est déjà ouvert.
+function TicketsRoute() {
+  const [searchParams] = useSearchParams()
+  return <TicketsPage key={searchParams.get('q') ?? ''} />
 }
 
 export default function App() {
@@ -77,7 +83,7 @@ export default function App() {
           path="tickets"
           element={
             <RequireRole roles={['admin', 'staff']}>
-              <TicketsPage />
+              <TicketsRoute />
             </RequireRole>
           }
         />

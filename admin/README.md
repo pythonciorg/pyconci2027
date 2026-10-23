@@ -66,6 +66,18 @@ Un champ permet de saisir le code à la main si la caméra ne lit pas le QR code
 
 **La caméra exige HTTPS.** Elle fonctionne sur `http://localhost`, mais pas sur `http://192.168.x.x:5173` depuis un téléphone. Le jour J, l'interface doit donc être servie en HTTPS. Pour un remboursement ou une erreur de scan, un admin remet le billet à « valide » depuis l'écran **Billets**.
 
+## Charte graphique
+
+Les couleurs sont définies une seule fois dans `src/theme.ts` :
+
+| Couleur | Rôle |
+|---|---|
+| `#11312c` (vert foncé) | Barre latérale, boutons, titres, carte mise en avant |
+| `#ffbc55` (ambre) | Barre du haut, entrée de menu active, bouton de déconnexion |
+| `#ffffff` (blanc) | Cartes, tuile du logo |
+
+Le logo est `public/logo.png`. L'icône d'onglet `public/favicon.png` est le serpent orange du logo, aussi utilisé quand le menu est replié. Les graphiques à plusieurs séries (l'anneau CFP) utilisent les couleurs `CHART` de `theme.ts`, vérifiées pour le daltonisme : le vert de la charte est trop sombre, et l'ambre trop clair, pour servir de couleurs de séries.
+
 ## Organisation du code
 
 ```
@@ -76,6 +88,7 @@ admin/
     ├── main.tsx            # Point d'entrée : thème Ant Design (fr), React Query, routeur, AuthProvider
     ├── App.tsx             # Les routes, et quel rôle accède à quelle page
     ├── config.ts           # Adresse de l'API, rôles autorisés
+    ├── theme.ts            # Charte : couleurs, police Poppins, thème Ant Design, couleurs des graphiques
     ├── format.ts           # Montants en FCFA, dates
     ├── api/
     │   ├── client.ts       # api() : appels HTTP, token, rafraîchissement automatique, erreurs

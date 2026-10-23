@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
-import { Alert, Button, Card, Flex, Form, Input, Typography } from 'antd'
+import { Alert, Button, Card, Flex, Form, Grid, Input, Typography } from 'antd'
 import { LockOutlined, MailOutlined } from '@ant-design/icons'
 
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { tokenStore } from '../auth/tokenStore'
+import { BRAND } from '../theme'
 
 const RESEND_DELAY = 60
 
@@ -13,6 +14,7 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : 'Une e
 
 export default function LoginPage() {
   const { user, login, verifyCode, resendCode, cancelCode } = useAuth()
+  const screens = Grid.useBreakpoint()
   const location = useLocation()
   const savedOtp = tokenStore.getOtp()
 
@@ -96,11 +98,33 @@ export default function LoginPage() {
   }
 
   return (
-    <Flex align="center" justify="center" style={{ minHeight: '100vh', background: '#f5f5f5', padding: 16 }}>
-      <Card style={{ width: '100%', maxWidth: 400 }}>
-        <Typography.Title level={3} style={{ marginTop: 0 }}>
-          PyCon CI · Administration
+    <Flex style={{ minHeight: '100vh', background: BRAND.page }}>
+      {screens.md && (
+        <Flex
+          vertical
+          justify="center"
+          align="center"
+          gap={28}
+          style={{ flex: 1, background: BRAND.green, padding: 48 }}
+        >
+          <div style={{ background: BRAND.white, borderRadius: 24, padding: '20px 28px', width: '100%', maxWidth: 420 }}>
+            <img src="/logo.png" alt="PyCon Abidjan 2027" style={{ width: '100%', display: 'block' }} />
+          </div>
+          <Typography.Text style={{ color: BRAND.white, fontSize: 18, textAlign: 'center', maxWidth: 380 }}>
+            Espace d'organisation : billetterie, programme, propositions et accueil des participants.
+          </Typography.Text>
+        </Flex>
+      )}
+
+      <Flex align="center" justify="center" style={{ flex: 1, padding: 16 }}>
+      <Card style={{ width: '100%', maxWidth: 420, border: 'none', boxShadow: '0 10px 40px rgba(17, 49, 44, 0.08)' }} styles={{ body: { padding: 32 } }}>
+        {!screens.md && (
+          <img src="/logo.png" alt="PyCon Abidjan 2027" style={{ width: 200, display: 'block', margin: '0 auto 16px' }} />
+        )}
+        <Typography.Title level={3} style={{ marginTop: 0, color: BRAND.green }}>
+          Connexion
         </Typography.Title>
+        <Typography.Paragraph type="secondary">Réservé à l'équipe d'organisation.</Typography.Paragraph>
 
         {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
         {info && !error && <Alert type="success" title={info} showIcon style={{ marginBottom: 16 }} />}
@@ -151,6 +175,7 @@ export default function LoginPage() {
           </Flex>
         )}
       </Card>
+      </Flex>
     </Flex>
   )
 }

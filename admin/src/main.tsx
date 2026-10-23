@@ -9,6 +9,7 @@ import 'dayjs/locale/fr'
 
 import App from './App'
 import { AuthProvider } from './auth/AuthProvider'
+import { antdTheme } from './theme'
 
 dayjs.locale('fr')
 
@@ -21,7 +22,7 @@ const queryClient = new QueryClient({
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ConfigProvider locale={frFR} theme={{ token: { colorPrimary: '#f77f00', borderRadius: 8 } }}>
+    <ConfigProvider locale={frFR} theme={antdTheme}>
       <AntApp>
         <QueryClientProvider client={queryClient}>
           <BrowserRouter>
