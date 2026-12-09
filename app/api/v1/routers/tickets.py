@@ -73,7 +73,15 @@ async def list_ticket_categories(db: AsyncSession = Depends(get_db)):
     ]
 
 
-@router.get("/{qr_code}/verify", response_model=TicketVerifyResponse)
+@router.post(
+    "/{qr_code}/verify",
+    response_model=TicketVerifyResponse,
+    summary="Scanner un billet à l'entrée",
+    description=(
+        "Valide le billet et le marque « utilisé » : un second scan renvoie valid=false. "
+        "À n'appeler que pour un vrai passage à l'entrée. Aucun corps de requête."
+    ),
+)
 async def verify_ticket(
     qr_code: str,
     db: AsyncSession = Depends(get_db),

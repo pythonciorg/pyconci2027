@@ -23,6 +23,7 @@
 - [Mot de passe oublié](#-mot-de-passe-oublié)
 - [Propositions CFP](#-propositions-cfp)
 - [Modèle de gestion des quotas](#-modèle-de-gestion-des-quotas-billetterie)
+- [Paiement en ligne (GeniusPay)](#-paiement-en-ligne-geniuspay)
 - [Multilinguisme (FR / EN)](#-multilinguisme-fr--en)
 - [Sécurité](#-sécurité)
 - [Sauvegardes automatisées](#-sauvegardes-automatisées)
@@ -160,10 +161,10 @@ Renseigner ensuite les valeurs réelles dans `.env` (voir section suivante).
 | `EVENT_NAME` | Nom de l'événement, imprimé sur les billets PDF | `PyCon Côte d'Ivoire 2027` |
 | `EVENT_DATES` | Dates imprimées sur les billets | `14 et 15 mai 2027` |
 | `EVENT_VENUE` | Lieu imprimé sur les billets | `Abidjan, Palais de la Culture` |
-| `GENIUSPAY_API_KEY` | Clé API du prestataire de paiement | `pk_sandbox_...` |
-| `GENIUSPAY_API_SECRET` | Secret API GeniusPay | `sk_sandbox_...` |
-| `GENIUSPAY_WEBHOOK_SECRET` | Secret de vérification des webhooks | `wh_sandbox_...` |
-| `GENIUSPAY_ENVIRONMENT` | Environnement GeniusPay | `sandbox` ou `production` |
+| `GENIUSPAY_API_KEY` | Clé publique GeniusPay (facultative, non utilisée par le backend) | `pk_sandbox_...` |
+| `GENIUSPAY_API_SECRET` | Clé secrète GeniusPay ; son préfixe choisit l'environnement | `sk_sandbox_...` ou `sk_live_...` |
+| `GENIUSPAY_WEBHOOK_SECRET` | Secret des webhooks (distinct de la clé ; la sandbox a le sien) | `whsec_...` en production |
+| `GENIUSPAY_ENVIRONMENT` | Étiquette enregistrée sur les paiements si GeniusPay ne la donne pas | `sandbox` ou `live` |
 | `DEEPL_API_KEY` | Clé API DeepL (traduction automatique) | `xxxxxxxx-xxxx-xxxx:fx` |
 | `ALLOWED_ORIGINS` | Origines autorisées en CORS, séparées par des virgules | `http://localhost:3000,https://pycon.ci/` |
 | `APP_HOST` | Hôte d'écoute de l'API | `0.0.0.0` |
@@ -623,6 +624,129 @@ Le champ `sold` (nombre de billets réellement émis après paiement confirmé) 
 
 ---
 
+## 💳 Paiement en ligne (GeniusPay)
+
+> 👉 **Développeurs front :** le guide pas à pas, avec le code d'exemple, les écrans à prévoir et les cas particuliers, se trouve dans [docs/PAIEMENT_FRONT.md](docs/PAIEMENT_FRONT.md).
+
+Le paiement passe par la **page de paiement hébergée de GeniusPay** (API v2). Le client y paie par Mobile Money ou par carte. Le front ne manipule ni clé API, ni numéro de carte : il redirige le client, puis demande le résultat au backend.
+
+### Parcours, étape par étape
+
+```
+Front                          Backend                          GeniusPay
+  │ 1. POST /orders ─────────────▶ │                                  │
+  │ ◀──────────── { id, ... } ──── │                                  │
+  │ 2. POST /payments ───────────▶ │ ── crée le paiement ───────────▶ │
+  │ ◀─ { reference, checkout_url } │ ◀──────────── checkout_url ───── │
+  │ 3. redirection vers checkout_url ───────────────────────────────▶ │  le client paie
+  │ ◀───────── 4. retour sur success_url?reference=... (ou cancel_url) │
+  │                                │ ◀──── 5. webhook (en parallèle) ─ │
+  │ 6. GET /payments/{reference} ▶ │ ── relit le statut ────────────▶ │
+  │ ◀──── { status: completed } ── │  → billets créés, PDF par email   │
+```
+
+**1. Créer la commande** : `POST /orders`
+
+```json
+{
+  "ticket_category_id": 1,
+  "quantity": 2,
+  "customer_name": "Awa Koné",
+  "customer_email": "awa@example.com",
+  "customer_phone": "+2250700000000"
+}
+```
+
+La réponse contient l'`id` de la commande. Les places sont réservées tant que la commande est en attente.
+
+**2. Démarrer le paiement** : `POST /payments`
+
+```json
+{
+  "order_id": 42,
+  "success_url": "https://pycon.ci/paiement/succes",
+  "cancel_url": "https://pycon.ci/paiement/echec"
+}
+```
+
+Réponse :
+
+```json
+{
+  "reference": "PYCONCI-42-8F3A1C9B2E",
+  "status": "pending",
+  "amount": 30000.0,
+  "currency": "XOF",
+  "order_id": 42,
+  "order_status": "en_attente",
+  "checkout_url": "https://pay.geniuspay.ci/..."
+}
+```
+
+- `success_url` : page du front où le client revient après un paiement réussi.
+- `cancel_url` : page du front où il revient après un abandon ou un échec. L'ancien nom `error_url` est encore accepté.
+- Le backend ajoute lui-même `?reference=PYCONCI-...` à ces deux adresses, car GeniusPay n'y ajoute rien. Si l'adresse a déjà des paramètres, ils sont conservés.
+
+**3. Rediriger le client** : `window.location.href = checkout_url`. Le lien **expire au bout de 15 minutes**.
+
+**4. Page de retour** : lire `reference` dans l'URL (`new URLSearchParams(location.search).get("reference")`).
+
+> ⚠️ Arriver sur `success_url` **ne prouve pas** que le client a payé : n'importe qui peut ouvrir cette adresse. Seul le statut renvoyé par le backend fait foi.
+
+**5. Webhook** : GeniusPay prévient le backend de son côté. Le front n'a rien à faire.
+
+**6. Afficher le résultat** : `GET /payments/{reference}`, toutes les 3 secondes environ, jusqu'à un statut final. Tant que le paiement est en attente, le backend interroge lui-même GeniusPay : le résultat arrive même si le webhook tarde.
+
+| `status` | Que faire côté front |
+|---|---|
+| `pending` / `processing` | Afficher « Paiement en cours de confirmation… » et continuer d'interroger. Après 2 minutes environ, proposer de revenir plus tard. |
+| `completed` | Afficher la confirmation : les billets (PDF) partent par email à l'adresse de la commande. |
+| `failed` / `cancelled` | Afficher l'échec et proposer de réessayer (voir ci-dessous). |
+| `refunded` | Paiement remboursé. |
+
+`order_status` donne en plus l'état de la commande : `en_attente`, `payé`, `échoué` ou `annulé`.
+
+### Réessayer un paiement
+
+Tant que la commande est `en_attente`, on peut rappeler `POST /payments` avec le même `order_id` : le backend crée une nouvelle tentative, avec une nouvelle `reference` et un nouveau `checkout_url`. C'est le cas quand le lien a expiré ou que le client a fermé la page. Une commande n'est jamais payée deux fois : si deux tentatives aboutissent, une seule série de billets est émise.
+
+Quand la commande est passée `échoué`, `POST /payments` répond `400` : il faut créer une nouvelle commande (étape 1). Les places de l'ancienne ont été libérées.
+
+### Erreurs possibles
+
+| Route | Code | Signification |
+|---|---|---|
+| `POST /payments` | `400` | Commande introuvable ou déjà traitée (payée, échouée, annulée) |
+| `POST /payments` | `422` | Champ manquant, par exemple `cancel_url` |
+| `POST /payments` | `429` | Trop de tentatives (10 par minute) |
+| `POST /payments` | `502` | GeniusPay indisponible : afficher un message et proposer de réessayer |
+| `GET /payments/{reference}` | `404` | Référence inconnue |
+| `GET /payments/{reference}` | `429` | Trop d'appels (30 par minute) : espacer l'interrogation |
+
+### Ce que fait le backend (pour la maintenance)
+
+- **Client** : [app/services/geniuspay_client.py](app/services/geniuspay_client.py). Il appelle `https://api.geniuspay.ci/v2` avec `Authorization: Bearer <GENIUSPAY_API_SECRET>`. La même URL sert à la sandbox et à la production : c'est la clé (`sk_sandbox_...` ou `sk_live_...`) qui choisit l'environnement.
+- **Une référence par tentative** : `PYCONCI-<id commande>-<aléatoire>`, envoyée à GeniusPay comme `reference`, avec une clé d'idempotence.
+- **Webhook** : `POST /payments/webhook/geniuspay`.
+  - La signature `X-GeniusPay-Signature: t=<horodatage>,v1=<hex>` est vérifiée : HMAC-SHA256 de `<horodatage>.<corps brut>` avec `GENIUSPAY_WEBHOOK_SECRET`. Au-delà de 5 minutes d'écart, le webhook est refusé.
+  - Le backend comprend les deux formats : production (`transaction_ref`, à plat) et sandbox (`data.reference`).
+  - Il ne croit pas le contenu du message : il **relit le statut chez GeniusPay** (`GET /v2/payments/{reference}`) avant de l'appliquer.
+  - Si GeniusPay est injoignable, il répond `503` pour que GeniusPay renvoie le webhook plus tard (un `4xx` serait définitif).
+- **Pas de double émission** : la commande est verrouillée pendant la mise à jour. Un webhook rejoué, ou un webhook et une consultation simultanés, ne créent pas de seconds billets.
+- **Échec d'une tentative** : la commande ne passe `échoué` que si aucune autre tentative n'est encore en cours.
+
+### Configurer GeniusPay
+
+1. Dans le tableau de bord GeniusPay, récupérer la clé secrète (`sk_sandbox_...` pour tester) et la mettre dans `GENIUSPAY_API_SECRET`.
+2. Dans Application > Intégration > Webhooks, déclarer l'URL `https://<domaine de l'API>/payments/webhook/geniuspay` (HTTPS obligatoire, une seule URL par application).
+3. Copier le secret webhook dans `GENIUSPAY_WEBHOOK_SECRET`. Attention, la sandbox a son propre secret, différent du secret de production (`whsec_...`).
+
+**Tester en sandbox** : la page de paiement sandbox laisse choisir l'issue (succès, échec…). Aucun argent réel ne circule.
+
+> ⏳ **Pas encore validé avec une vraie clé sandbox.** Le code suit la documentation GeniusPay v2 (docs.geniuspay.ci) et les tests automatisés simulent GeniusPay. Un premier paiement sandbox de bout en bout reste à faire avant la mise en production.
+
+---
+
 ## 🌍 Multilinguisme (FR / EN)
 
 Le contenu éditorial est stocké en **français par défaut**. Les traductions anglaises sont stockées séparément dans une table générique `translations` :
@@ -666,7 +790,7 @@ GET /translations/?entity_type=article&entity_id=1&language=en
 | **CORS** | Origines strictement limitées via `ALLOWED_ORIGINS`, jamais de wildcard combiné aux identifiants |
 | **Contrôle d'accès** | Chaque commande n'est consultable que par son propriétaire ou un compte admin/staff |
 | **Mots de passe** | Hachage **bcrypt**, jamais stockés ni renvoyés en clair |
-| **Webhooks de paiement** | Vérification de signature, fenêtre de validité du timestamp (5 minutes) |
+| **Webhooks de paiement** | Signature HMAC-SHA256 vérifiée avec le secret webhook, 5 minutes de tolérance, statut relu chez GeniusPay avant d'être appliqué |
 
 ---
 
@@ -886,17 +1010,22 @@ Le détail technique (structure du code, ajout d'un écran, charte graphique, co
 | PUT | `/admin/cfp/{id}/status` | Admin |
 
 ### Billetterie
+
+> 📖 Le détail de chaque route (corps à envoyer, réponse, erreurs, exemples) est dans [docs/BILLETTERIE_API.md](docs/BILLETTERIE_API.md).
+
 | Méthode | Route | Accès |
 |---|---|---|
 | GET | `/tickets/categories` | Public |
 | POST | `/tickets/categories` | Admin (prix ≥ 0, au moins 1 place, clôture après l'ouverture) |
 | PUT | `/tickets/categories/{id}` | Admin (quota jamais sous les places déjà réservées) |
-| GET | `/tickets/{qr_code}/verify` | Admin / Staff |
+| POST | `/tickets/{qr_code}/verify` | Admin / Staff (scan à l'entrée : marque le billet « utilisé ») |
 | POST | `/orders` | Public / Authentifié optionnel ; refusé hors de la période de vente de la catégorie |
+| GET | `/orders/me` | Authentifié : mes commandes et mes billets (y compris les achats sans compte faits avec mon email) |
+| GET | `/orders/me/{id}/tickets.pdf` | Authentifié, propriétaire : PDF de mes billets |
 | GET | `/orders/{id}` | Propriétaire / Admin / Staff |
-| POST | `/payments` | Public |
-| GET | `/payments/{reference}` | Public |
-| POST | `/payments/webhook/geniuspay` | Prestataire (signature vérifiée) ; un webhook déjà traité est ignoré |
+| POST | `/payments` | Public (10/minute) ; voir [Paiement en ligne](#-paiement-en-ligne-geniuspay) |
+| GET | `/payments/{reference}` | Public (30/minute) ; interroge GeniusPay tant que le paiement est en attente |
+| POST | `/payments/webhook/geniuspay` | GeniusPay uniquement (signature vérifiée) ; un webhook déjà traité est ignoré |
 | GET | `/admin/orders` | Admin |
 | GET | `/admin/orders/{id}/tickets.pdf` | Admin (billets non annulés, en PDF) |
 | POST | `/admin/orders/{id}/resend-tickets` | Admin (renvoie le PDF par email) |
@@ -970,7 +1099,7 @@ Chaque nouveau signalement déclenche un email aux admins actifs, avec un lien v
 
 Développement réalisé sur un chronogramme de **deux semaines** (02 → 16 août 2026), couvrant successivement : mise en place du projet, authentification, CFP, billetterie, paiement, programme, intervenants, sponsors, blog, code de conduite, back-office, multilinguisme, sécurité, sauvegardes, tests automatisés, puis une phase finale de **revue de code et de préparation à l'intégration front-end**.
 
-> ✅ 41 tests automatisés passants · Documentation Swagger complète · Sauvegardes automatisées validées · CORS et modèle de quotas consolidés pour l'intégration front-end.
+> ✅ 76 tests automatisés passants · Documentation Swagger complète · Sauvegardes automatisées validées · CORS et modèle de quotas consolidés pour l'intégration front-end.
 
 ---
 

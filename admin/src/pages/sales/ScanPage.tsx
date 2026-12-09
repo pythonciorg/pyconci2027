@@ -49,7 +49,8 @@ export default function ScanPage() {
 
   const verify = useMutation({
     // Attention : un appel réussi marque le billet « utilisé » côté API.
-    mutationFn: (code: string) => api<TicketVerifyResult>(`/tickets/${encodeURIComponent(code)}/verify`),
+    mutationFn: (code: string) =>
+      api<TicketVerifyResult>(`/tickets/${encodeURIComponent(code)}/verify`, { method: 'POST' }),
     onSuccess: (ticket, code) => show(toResult(code, ticket)),
     onError: (err, code) =>
       show({

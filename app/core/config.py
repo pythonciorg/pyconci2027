@@ -14,9 +14,14 @@ class Settings(BaseSettings):
     frontend_url: str = Field("http://localhost:3000", env="FRONTEND_URL")
     # Adresse du back-office, pour les liens dans les emails envoyés à l'équipe.
     admin_url: str = Field("http://localhost:5173", env="ADMIN_URL")
-    geniuspay_api_key: str = Field(..., env="GENIUSPAY_API_KEY")
+    # GeniusPay : la clé secrète (sk_sandbox_... ou sk_live_...) authentifie les appels et
+    # choisit l'environnement. La clé publique n'est pas utilisée par le backend.
+    geniuspay_api_key: str = Field("", env="GENIUSPAY_API_KEY")
     geniuspay_api_secret: str = Field(..., env="GENIUSPAY_API_SECRET")
+    # Secret des webhooks, distinct de la clé API : whsec_... en production, secret
+    # « Sandbox » sans préfixe en test (tableau de bord > Application > Intégration > Webhooks).
     geniuspay_webhook_secret: str = Field(..., env="GENIUSPAY_WEBHOOK_SECRET")
+    # Valeur enregistrée sur les paiements quand GeniusPay ne précise pas l'environnement.
     geniuspay_environment: str = Field("sandbox", env="GENIUSPAY_ENVIRONMENT")
     app_host: str = Field("0.0.0.0", env="APP_HOST")
     app_port: int = Field(8000, env="APP_PORT")

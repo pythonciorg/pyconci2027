@@ -197,22 +197,24 @@ async def test_ticket_scan_at_entrance(client, db_session):
     _, ticket = await _paid_order_with_ticket(db_session)
     url = f"/tickets/{ticket.qr_code}/verify"
 
-    assert (await client.get(url, headers=auth(participant_token))).status_code == 403
+    # Le scan modifie le billet : il passe par POST, un GET est refusé.
+    assert (await client.get(url, headers=auth(staff_token))).status_code == 405
+    assert (await client.post(url, headers=auth(participant_token))).status_code == 403
 
     # Premier scan : le billet passe à « utilisé », avec de quoi vérifier l'identité.
-    first = (await client.get(url, headers=auth(staff_token))).json()
+    first = (await client.post(url, headers=auth(staff_token))).json()
     assert first["valid"] is True
     assert first["status"] == "utilisé"
     assert first["customer_name"] == "Awa Koné"
     assert first["category_name"] == "Standard"
 
     # Second scan du même billet : refusé, mais on sait toujours à qui il appartient.
-    second = (await client.get(url, headers=auth(staff_token))).json()
+    second = (await client.post(url, headers=auth(staff_token))).json()
     assert second["valid"] is False
     assert second["status"] == "utilisé"
     assert second["customer_name"] == "Awa Koné"
 
-    unknown = await client.get("/tickets/inconnu/verify", headers=auth(staff_token))
+    unknown = await client.post("/tickets/inconnu/verify", headers=auth(staff_token))
     assert unknown.status_code == 404
 
 

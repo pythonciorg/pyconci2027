@@ -37,6 +37,26 @@ class OrderRead(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class MyTicketRead(BaseModel):
+    id: int
+    qr_code: str = Field(..., description="Contenu du QR code, à afficher ou à transformer en image QR.")
+    status: str = Field(..., description="valide, utilisé ou annulé.")
+    issued_at: datetime
+
+
+class MyOrderRead(BaseModel):
+    id: int
+    ticket_category_id: int
+    category_name: str
+    quantity: int
+    total_amount: float
+    currency: str
+    status: str = Field(..., description="en_attente, payé, échoué ou annulé.")
+    payment_reference: str | None
+    created_at: datetime
+    tickets: list[MyTicketRead] = Field(..., description="Vide tant que la commande n'est pas payée.")
+
+
 class PaymentCreateResponse(BaseModel):
     checkout_url: str
     payment_reference: str

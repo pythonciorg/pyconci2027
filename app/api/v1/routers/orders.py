@@ -1,21 +1,114 @@
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select, func
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.api.v1.deps import get_current_user, get_current_user_optional
 from app.db.session import get_db
 from app.models.order import Order, OrderStatus
+from app.models.ticket import TicketStatus
 from app.models.ticket_category import TicketCategory
-from app.models.user import UserRole
-from app.schemas.tickets import OrderCreate, OrderRead
+from app.models.user import User, UserRole
+from app.schemas.tickets import MyOrderRead, MyTicketRead, OrderCreate, OrderRead
+from app.services.ticket_pdf import build_tickets_pdf, tickets_pdf_filename
 
 router = APIRouter(prefix="/orders", tags=["Orders"])
 
 # Statuts qui ne "bloquent" plus de places : une commande annulée ou dont le
 # paiement a échoué libère le quota qu'elle occupait.
 INACTIVE_ORDER_STATUSES = (OrderStatus.cancelled, OrderStatus.failed)
+
+
+def _owned_by(user: User):
+    """Les commandes d'un compte : passées connecté, ou sans compte avec son adresse email.
+
+    Rattacher les achats sans compte par l'email est sûr : on ne se connecte qu'avec un
+    code reçu à cette adresse, et aucune route ne permet de changer l'email d'un compte.
+    """
+    return or_(
+        Order.user_id == user.id,
+        and_(Order.user_id.is_(None), func.lower(Order.customer_email) == user.email.lower()),
+    )
+
+
+def _is_owner(order: Order, user: User) -> bool:
+    if order.user_id is not None:
+        return order.user_id == user.id
+    return order.customer_email.lower() == user.email.lower()
+
+
+def _my_order_row(order: Order) -> MyOrderRead:
+    return MyOrderRead(
+        id=order.id,
+        ticket_category_id=order.ticket_category_id,
+        category_name=order.ticket_category.name,
+        quantity=order.quantity,
+        total_amount=float(order.total_amount),
+        currency=order.ticket_category.currency,
+        status=order.status.value,
+        payment_reference=order.payment_reference,
+        created_at=order.created_at,
+        tickets=[
+            MyTicketRead(id=t.id, qr_code=t.qr_code, status=t.status.value, issued_at=t.issued_at)
+            for t in sorted(order.tickets, key=lambda t: t.id)
+        ],
+    )
+
+
+# Ces routes doivent être déclarées avant /orders/{order_id}, sinon « me » serait lu comme un id.
+@router.get(
+    "/me",
+    response_model=list[MyOrderRead],
+    summary="Mes commandes et mes billets",
+    description=(
+        "Toutes les commandes du compte connecté, de la plus récente à la plus ancienne, avec "
+        "leurs billets. Inclut les achats faits sans compte avec la même adresse email."
+    ),
+)
+async def list_my_orders(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(Order)
+        .where(_owned_by(current_user))
+        .options(selectinload(Order.ticket_category), selectinload(Order.tickets))
+        .order_by(Order.created_at.desc(), Order.id.desc())
+    )
+    return [_my_order_row(order) for order in result.scalars().all()]
+
+
+@router.get(
+    "/me/{order_id}/tickets.pdf",
+    summary="Télécharger mes billets en PDF",
+    description="Le même PDF que celui reçu par email (billets annulés exclus).",
+    response_class=Response,
+)
+async def download_my_tickets(
+    order_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(Order)
+        .where(Order.id == order_id)
+        .options(selectinload(Order.ticket_category), selectinload(Order.tickets))
+    )
+    order = result.scalar_one_or_none()
+    # Même réponse pour une commande inexistante ou appartenant à un autre compte :
+    # on ne révèle pas l'existence des commandes des autres.
+    if not order or not _is_owner(order, current_user):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Commande introuvable")
+    tickets = sorted((t for t in order.tickets if t.status != TicketStatus.cancelled), key=lambda t: t.id)
+    if order.status != OrderStatus.paid or not tickets:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cette commande n'a aucun billet à télécharger")
+    return Response(
+        content=build_tickets_pdf(order, tickets),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{tickets_pdf_filename(order)}"'},
+    )
 
 
 @router.post("", response_model=OrderRead)
@@ -95,9 +188,8 @@ async def read_order(
     if not order:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Commande introuvable")
 
-    is_owner = order.user_id is not None and order.user_id == current_user.id
     is_staff = current_user.role in (UserRole.admin, UserRole.staff)
-    if not (is_owner or is_staff):
+    if not (_is_owner(order, current_user) or is_staff):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Accès refusé")
 
     return order

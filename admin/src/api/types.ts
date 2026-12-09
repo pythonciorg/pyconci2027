@@ -105,7 +105,7 @@ export interface AdminTicket {
   category_name: string
 }
 
-// Réponse de GET /tickets/{code}/verify (un succès marque le billet « utilisé »).
+// Réponse de POST /tickets/{code}/verify (un succès marque le billet « utilisé »).
 export interface TicketVerifyResult {
   ticket_id: number
   status: TicketStatus

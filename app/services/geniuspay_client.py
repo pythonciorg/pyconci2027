@@ -1,67 +1,123 @@
+"""Client de l'API GeniusPay v2 (https://docs.geniuspay.ci).
+
+Une seule URL pour la sandbox et la production : c'est la clé secrète qui choisit
+l'environnement (sk_sandbox_... ou sk_live_...).
+"""
+import hashlib
 import hmac
-import json
+import time
 from typing import Any
 
 import httpx
 
 from app.core.config import get_settings
 
-settings = get_settings()
-BASE_URL = "https://geniuspay.ci/api/v1/merchant"
+BASE_URL = "https://api.geniuspay.ci/v2"
+# Écart maximal accepté entre l'horodatage d'un webhook et l'heure du serveur.
+WEBHOOK_TOLERANCE_SECONDS = 300
 
 
 class GeniusPayClientError(Exception):
     pass
 
 
+def compute_webhook_signature(secret: str, timestamp: str, raw_body: bytes) -> str:
+    """HMAC-SHA256 en hexadécimal de "<timestamp>.<corps brut>"."""
+    message = timestamp.encode("utf-8") + b"." + raw_body
+    return hmac.new(secret.encode("utf-8"), message, hashlib.sha256).hexdigest()
+
+
+def verify_webhook_signature(
+    secret: str,
+    raw_body: bytes,
+    signature_header: str | None,
+    timestamp_header: str | None = None,
+    now: float | None = None,
+) -> bool:
+    """Vérifie l'en-tête X-GeniusPay-Signature, de la forme "t=<timestamp>,v1=<hex>".
+
+    Le corps doit être celui reçu tel quel, avant tout décodage JSON.
+    """
+    if not secret or not signature_header:
+        return False
+    parts: dict[str, str] = {}
+    for item in signature_header.split(","):
+        key, sep, value = item.strip().partition("=")
+        if sep:
+            parts[key] = value
+    timestamp, received = parts.get("t"), parts.get("v1")
+    if not timestamp or not received:
+        return False
+    if timestamp_header is not None and timestamp_header != timestamp:
+        return False
+    try:
+        age = abs((now if now is not None else time.time()) - int(timestamp))
+    except ValueError:
+        return False
+    if age > WEBHOOK_TOLERANCE_SECONDS:
+        return False
+    expected = compute_webhook_signature(secret, timestamp, raw_body)
+    return hmac.compare_digest(expected, received)
+
+
 class GeniusPayClient:
-    def __init__(self, api_key: str, api_secret: str, environment: str = "sandbox"):
-        self.api_key = api_key
-        self.api_secret = api_secret
-        self.environment = environment
-        self.base_url = BASE_URL
+    def __init__(self, api_secret: str, base_url: str = BASE_URL):
+        self.base_url = base_url
         self.headers = {
-            "X-API-Key": self.api_key,
-            "X-API-Secret": self.api_secret,
+            "Authorization": f"Bearer {api_secret}",
             "Content-Type": "application/json",
+            "Accept": "application/json",
         }
 
-    async def create_checkout_payment(self, amount: int, currency: str, description: str, customer: dict[str, Any], success_url: str, error_url: str, metadata: dict[str, Any]) -> dict[str, Any]:
-        payload = {
+    async def initiate_payment(
+        self,
+        *,
+        reference: str,
+        amount: int,
+        currency: str,
+        country_code: str,
+        idempotency_key: str,
+        success_url: str,
+        cancel_url: str,
+        customer_email: str | None = None,
+        customer_phone: str | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Crée un paiement en mode « checkout hébergé » : la réponse contient checkout_url."""
+        payload: dict[str, Any] = {
+            "reference": reference,
             "amount": amount,
             "currency": currency,
-            "description": description,
-            "customer": customer,
+            "country_code": country_code,
+            "idempotency_key": idempotency_key,
             "success_url": success_url,
-            "error_url": error_url,
-            "metadata": metadata,
+            "cancel_url": cancel_url,
+            "metadata": metadata or {},
         }
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            response = await client.post(f"{self.base_url}/payments", headers=self.headers, json=payload)
-        return self._handle_response(response)
+        if customer_email:
+            payload["customer_email"] = customer_email
+        if customer_phone:
+            payload["customer_phone"] = customer_phone
+        return await self._request("POST", "/payments/initiate", json=payload)
 
     async def get_payment(self, reference: str) -> dict[str, Any]:
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            response = await client.get(f"{self.base_url}/payments/{reference}", headers=self.headers)
-        return self._handle_response(response)
+        """Accepte notre référence, le transaction_id ou la public_reference GeniusPay."""
+        return await self._request("GET", f"/payments/{reference}")
 
-    def verify_webhook_signature(self, payload_body: bytes, timestamp: str, signature: str) -> bool:
-        expected = hmac.new(self.api_secret.encode(), msg=f"{timestamp}.{payload_body.decode('utf-8')}".encode("utf-8"), digestmod="sha256").hexdigest()
-        return hmac.compare_digest(expected, signature)
-
-    def _handle_response(self, response: httpx.Response) -> dict[str, Any]:
+    async def _request(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
+        try:
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                response = await client.request(method, f"{self.base_url}{path}", headers=self.headers, **kwargs)
+        except httpx.HTTPError as exc:
+            raise GeniusPayClientError(f"GeniusPay injoignable : {exc}") from exc
         if response.status_code not in (200, 201):
             try:
-                errors = response.json()
+                detail: Any = response.json()
             except ValueError:
-                response.raise_for_status()
-            raise GeniusPayClientError(errors)
+                detail = response.text
+            raise GeniusPayClientError(f"GeniusPay a répondu {response.status_code} : {detail}")
         return response.json()
 
 
 def get_geniuspay_client() -> GeniusPayClient:
-    return GeniusPayClient(
-        api_key=settings.geniuspay_api_key,
-        api_secret=settings.geniuspay_api_secret,
-        environment=settings.geniuspay_environment,
-    )
+    return GeniusPayClient(api_secret=get_settings().geniuspay_api_secret)
