@@ -3,7 +3,7 @@
 Usage (à la racine du projet) :
 
     python -m app.create_test_offer
-    python -m app.create_test_offer --name "Test front" --price 1000 --quota 50
+    python -m app.create_test_offer --name "Test front" --price 500 --quota 20
 
 Dans Docker : docker exec -it pyconci_api python -m app.create_test_offer
 
@@ -68,7 +68,7 @@ async def _run(name: str, price: float, quota: int):
 def main() -> int:
     parser = argparse.ArgumentParser(description="Crée ou rouvre une catégorie de billet de test.")
     parser.add_argument("--name", default=DEFAULT_NAME, help=f"Nom affiché (défaut : {DEFAULT_NAME})")
-    parser.add_argument("--price", type=float, default=1000, help="Prix d'un billet en XOF (défaut : 1000)")
+    parser.add_argument("--price", type=float, default=100, help="Prix d'un billet en XOF (défaut : 100)")
     parser.add_argument("--quota", type=int, default=50, help="Nombre de places (défaut : 50)")
     args = parser.parse_args()
     if args.price < 0 or args.quota < 1:

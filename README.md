@@ -757,7 +757,7 @@ Sans clé GeniusPay, `POST /payments` répond `502`. Pour que l'équipe front pu
    docker exec -it pyconci_api python -m app.create_test_offer --price 500 --quota 20
    ```
 
-   Par défaut : « Billet de test », 1 000 XOF, 50 places, sans date de fin. Relancer la commande ne crée pas de doublon : elle rouvre la même offre.
+   Par défaut : « Billet de test », 100 XOF, 50 places, sans date de fin. Relancer la commande ne crée pas de doublon : elle rouvre la même offre.
 3. Le front suit le parcours normal. `checkout_url` mène alors à une page servie par l'API, avec trois boutons : **Paiement réussi**, **Paiement échoué**, **Paiement abandonné**. Le clic renvoie le navigateur sur `success_url` ou `cancel_url` avec `?reference=...`, exactement comme GeniusPay.
 4. Tout le reste est réel : statut du paiement, commande payée, places décomptées, billets créés et email avec le PDF.
 
