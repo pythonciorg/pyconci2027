@@ -119,5 +119,13 @@ class GeniusPayClient:
         return response.json()
 
 
-def get_geniuspay_client() -> GeniusPayClient:
-    return GeniusPayClient(api_secret=get_settings().geniuspay_api_secret)
+def get_geniuspay_client():
+    settings = get_settings()
+    if settings.geniuspay_simulation:
+        # Garde-fou : la simulation laisse « payer » sans argent, jamais avec une clé réelle.
+        if settings.geniuspay_api_secret.startswith("sk_live_"):
+            raise GeniusPayClientError("GENIUSPAY_SIMULATION est interdit avec une clé sk_live_")
+        from app.services.geniuspay_simulator import SimulatedGeniusPayClient
+
+        return SimulatedGeniusPayClient()
+    return GeniusPayClient(api_secret=settings.geniuspay_api_secret)

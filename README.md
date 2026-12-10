@@ -165,6 +165,7 @@ Renseigner ensuite les valeurs réelles dans `.env` (voir section suivante).
 | `GENIUSPAY_API_SECRET` | Clé secrète GeniusPay ; son préfixe choisit l'environnement | `sk_sandbox_...` ou `sk_live_...` |
 | `GENIUSPAY_WEBHOOK_SECRET` | Secret des webhooks (distinct de la clé ; la sandbox a le sien) | `whsec_...` en production |
 | `GENIUSPAY_ENVIRONMENT` | Étiquette enregistrée sur les paiements si GeniusPay ne la donne pas | `sandbox` ou `live` |
+| `GENIUSPAY_SIMULATION` | `true` = fausse page de paiement pour tester sans clé GeniusPay ([voir plus bas](#tester-sans-clé-geniuspay-mode-simulation)). **Jamais en production.** | `false` |
 | `DEEPL_API_KEY` | Clé API DeepL (traduction automatique) | `xxxxxxxx-xxxx-xxxx:fx` |
 | `ALLOWED_ORIGINS` | Origines autorisées en CORS, séparées par des virgules | `http://localhost:3000,https://pycon.ci/` |
 | `APP_HOST` | Hôte d'écoute de l'API | `0.0.0.0` |
@@ -743,6 +744,29 @@ Quand la commande est passée `échoué`, `POST /payments` répond `400` : il fa
 
 **Tester en sandbox** : la page de paiement sandbox laisse choisir l'issue (succès, échec…). Aucun argent réel ne circule.
 
+### Tester sans clé GeniusPay (mode simulation)
+
+Sans clé GeniusPay, `POST /payments` répond `502`. Pour que l'équipe front puisse quand même faire un achat de bout en bout :
+
+1. Dans `.env`, mettre `GENIUSPAY_SIMULATION=true`, puis redémarrer l'API (`docker compose restart api`).
+2. Créer une offre de test, en vente dès aujourd'hui :
+
+   ```bash
+   docker exec -it pyconci_api python -m app.create_test_offer
+   # ou, avec un autre prix et un autre nombre de places :
+   docker exec -it pyconci_api python -m app.create_test_offer --price 500 --quota 20
+   ```
+
+   Par défaut : « Billet de test », 1 000 XOF, 50 places, sans date de fin. Relancer la commande ne crée pas de doublon : elle rouvre la même offre.
+3. Le front suit le parcours normal. `checkout_url` mène alors à une page servie par l'API, avec trois boutons : **Paiement réussi**, **Paiement échoué**, **Paiement abandonné**. Le clic renvoie le navigateur sur `success_url` ou `cancel_url` avec `?reference=...`, exactement comme GeniusPay.
+4. Tout le reste est réel : statut du paiement, commande payée, places décomptées, billets créés et email avec le PDF.
+
+À savoir :
+- **Emails** : avec `SMTP_HOST` renseigné, l'email des billets part vraiment à l'adresse de la commande. Avec `SMTP_HOST` vide, il est seulement affiché dans les logs de l'API (`docker logs pyconci_api`).
+- **Adresses de test** : les domaines réservés (`@test.local`, `@exemple.test`, `localhost`…) sont refusés par `POST /orders` (`422`). Utiliser une vraie adresse.
+- **Redémarrage** : les paiements simulés sont gardés en mémoire. Après un redémarrage de l'API, un paiement simulé en cours reste `pending` : il suffit d'en relancer un.
+- **Avant l'ouverture des ventes** : remettre `GENIUSPAY_SIMULATION=false` et fermer l'offre de test (dans le back-office, lui donner une date de fin passée), sinon elle reste visible sur le site. Avec une clé `sk_live_`, la simulation est refusée.
+
 > ⏳ **Pas encore validé avec une vraie clé sandbox.** Le code suit la documentation GeniusPay v2 (docs.geniuspay.ci) et les tests automatisés simulent GeniusPay. Un premier paiement sandbox de bout en bout reste à faire avant la mise en production.
 
 ---
@@ -1099,7 +1123,7 @@ Chaque nouveau signalement déclenche un email aux admins actifs, avec un lien v
 
 Développement réalisé sur un chronogramme de **deux semaines** (02 → 16 août 2026), couvrant successivement : mise en place du projet, authentification, CFP, billetterie, paiement, programme, intervenants, sponsors, blog, code de conduite, back-office, multilinguisme, sécurité, sauvegardes, tests automatisés, puis une phase finale de **revue de code et de préparation à l'intégration front-end**.
 
-> ✅ 76 tests automatisés passants · Documentation Swagger complète · Sauvegardes automatisées validées · CORS et modèle de quotas consolidés pour l'intégration front-end.
+> ✅ 82 tests automatisés passants · Documentation Swagger complète · Sauvegardes automatisées validées · CORS et modèle de quotas consolidés pour l'intégration front-end.
 
 ---
 

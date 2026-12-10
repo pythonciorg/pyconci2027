@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     geniuspay_webhook_secret: str = Field(..., env="GENIUSPAY_WEBHOOK_SECRET")
     # Valeur enregistrée sur les paiements quand GeniusPay ne précise pas l'environnement.
     geniuspay_environment: str = Field("sandbox", env="GENIUSPAY_ENVIRONMENT")
+    # Tests sans clé GeniusPay : fausse page de paiement servie par l'API. Jamais en production.
+    geniuspay_simulation: bool = Field(False, env="GENIUSPAY_SIMULATION")
     app_host: str = Field("0.0.0.0", env="APP_HOST")
     app_port: int = Field(8000, env="APP_PORT")
     deepl_api_key: str | None = Field(None, env="DEEPL_API_KEY")

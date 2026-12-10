@@ -358,7 +358,9 @@ export default function PaymentReturn() {
 
 ## 10. Tester en local
 
-- **Sans clé GeniusPay** dans le `.env` du backend, `POST /orders` fonctionne, mais `POST /payments` répond `502`. Pour avancer sur les écrans, simule les réponses de la section 4 (MSW, ou un faux `fetch`).
+- **Sans clé GeniusPay**, le backend peut tourner en **mode simulation** (`GENIUSPAY_SIMULATION=true`, voir le README). `checkout_url` mène alors à une fausse page de paiement avec trois boutons : réussi, échoué, abandonné. Le retour sur ton site, le statut, les billets et l'email sont les vrais : ton code n'a rien à changer.
+- **Une offre de test** se crée côté backend avec `python -m app.create_test_offer` (« Billet de test », 1 000 XOF, 50 places, en vente dès aujourd'hui).
+- **Adresse email de test** : utilise une vraie adresse. Les domaines réservés comme `@test.local` sont refusés (`422`).
 - **Avec une clé sandbox** (`sk_sandbox_...`) côté backend, tout le parcours est réel mais sans argent : la page GeniusPay sandbox laisse choisir l'issue (succès, échec…).
 - **En local, le webhook ne t'atteint pas** : GeniusPay ne peut pas joindre `localhost`. Ce n'est pas grave, car `GET /payments/{reference}` va lui-même chercher le résultat chez GeniusPay. Le parcours marche donc quand même.
 - **CORS :** l'adresse de ton front doit figurer dans `ALLOWED_ORIGINS` côté backend. `http://localhost:3000` et `http://localhost:5173` y sont déjà.
