@@ -1,6 +1,6 @@
 # Paiement des billets : guide pour le front-end
 
-Ce guide explique comment brancher l'achat de billets sur l'API du backend. Tu n'as besoin d'aucune connaissance de GeniusPay : le backend s'occupe de tout ce qui le concerne.
+Ce guide explique comment brancher l'achat de billets sur l'API du backend. Tu n'as besoin d'aucune connaissance de SasPay : le backend s'occupe de tout ce qui le concerne.
 
 - **URL de l'API en local :** `http://localhost:8000` (pas de préfixe `/api`)
 - **Documentation interactive :** `http://localhost:8000/docs` (Swagger), pour essayer chaque route
@@ -11,7 +11,7 @@ Ce guide explique comment brancher l'achat de billets sur l'API du backend. Tu n
 
 ## 1. Les 3 règles à retenir
 
-1. **Le front ne parle jamais à GeniusPay.** Il parle au backend, qui lui donne un lien. Le front redirige le client vers ce lien, et c'est tout.
+1. **Le front ne parle jamais à SasPay.** Il parle au backend, qui lui donne un lien. Le front redirige le client vers ce lien, et c'est tout.
 2. **Arriver sur la page « succès » ne veut pas dire que le client a payé.** N'importe qui peut taper cette adresse dans son navigateur. Seule la réponse de `GET /payments/{reference}` dit si le paiement est réussi.
 3. **Les billets partent par email.** Une fois le paiement confirmé, le client les reçoit en PDF, avec un QR code par billet. Un client connecté les retrouve aussi avec `GET /orders/me` (voir [BILLETTERIE_API.md](BILLETTERIE_API.md)).
 
@@ -25,7 +25,7 @@ Ce guide explique comment brancher l'achat de billets sur l'API du backend. Tu n
 | **Commande** (`order`) | « Awa veut 2 billets Standard. » Elle bloque les places tant qu'elle est en attente. Elle a un `id`. |
 | **Tentative de paiement** | Un essai de paiement pour une commande. Une commande peut en avoir plusieurs, par exemple si le client a fermé la page de paiement puis réessayé. |
 | **`reference`** | L'identifiant d'une tentative, par exemple `PYCONCI-42-8F3A1C9B2E`. C'est lui qui sert à demander le résultat. |
-| **`checkout_url`** | L'adresse de la page de paiement GeniusPay. Elle est valable **15 minutes**. |
+| **`checkout_url`** | L'adresse de la page de paiement SasPay. Elle est valable **15 minutes**. |
 
 ---
 
@@ -34,16 +34,16 @@ Ce guide explique comment brancher l'achat de billets sur l'API du backend. Tu n
 | Page | Rôle |
 |---|---|
 | **Billetterie** | Affiche les catégories, avec le formulaire (quantité, nom, email, téléphone) et le bouton « Payer ». |
-| **Retour de paiement** | La page où GeniusPay renvoie le client. Elle demande le résultat au backend et l'affiche. |
+| **Retour de paiement** | La page où SasPay renvoie le client. Elle demande le résultat au backend et l'affiche. |
 
-Une seule page de retour suffit pour le succès comme pour l'échec : c'est le backend qui donne le vrai résultat. Tu peux quand même faire deux adresses, `/paiement/succes` et `/paiement/echec`, pour afficher un premier message différent en attendant la réponse.
+> ⚠️ **SasPay ne renvoie le client sur ton site qu'après un paiement réussi.** S'il échoue, il peut réessayer sur la page SasPay. S'il abandonne, il ferme l'onglet ou revient en arrière, sans passer par ta page de retour. Prévois donc, sur la billetterie, un rappel « Vous avez un paiement en cours » quand une référence est encore dans le `localStorage` (section 7).
 
 ---
 
 ## 4. Le parcours, étape par étape
 
 ```
- Client            Front                        Backend                    GeniusPay
+ Client            Front                        Backend                    SasPay
    │  remplit  ──▶  │                              │                          │
    │                │ ① GET /tickets/categories ─▶ │                          │
    │                │ ② POST /orders ────────────▶ │                          │
@@ -134,7 +134,6 @@ const res = await fetch(`${API_URL}/payments`, {
   body: JSON.stringify({
     order_id: order.id,
     success_url: `${window.location.origin}/paiement/succes`,
-    cancel_url: `${window.location.origin}/paiement/echec`,
   }),
 });
 const payment = await res.json();
@@ -148,28 +147,28 @@ const payment = await res.json();
   "currency": "XOF",
   "order_id": 42,
   "order_status": "en_attente",
-  "checkout_url": "https://pay.geniuspay.ci/..."
+  "checkout_url": "https://pay.saspay.me/checkout/..."
 }
 ```
 
 - `success_url` : où revient le client si le paiement a réussi.
-- `cancel_url` : où il revient s'il abandonne ou si le paiement échoue.
-- **N'ajoute pas toi-même `?reference=` :** le backend l'ajoute aux deux adresses. Tes propres paramètres (par exemple `?lang=en`) sont conservés.
+- `cancel_url` est encore accepté mais **inutilisé** : tu peux le retirer.
+- **N'ajoute pas toi-même `?reference=` :** le backend l'ajoute à `success_url`. Tes propres paramètres (par exemple `?lang=en`) sont conservés.
 - `checkout_url` n'est renvoyé qu'ici : il ne réapparaît pas dans `GET /payments/{reference}`.
 
-### ④ Rediriger vers GeniusPay
+### ④ Rediriger vers SasPay
 
 ```js
-// Garde la référence au cas où le client reviendrait sans elle (voir section 7).
+// Indispensable : après un échec ou un abandon, le client revient sans la référence (section 7).
 localStorage.setItem("pyconci_last_payment", payment.reference);
 window.location.href = payment.checkout_url;
 ```
 
-Le client choisit Mobile Money ou carte sur la page GeniusPay et paie.
+Le client choisit Mobile Money ou carte sur la page SasPay et paie. Si le paiement échoue (solde insuffisant, par exemple), il peut réessayer sur cette même page.
 
 ### ⑤ Le retour sur ton site
 
-GeniusPay renvoie le client sur, par exemple :
+Après un paiement **réussi**, SasPay renvoie le client au bout de 3 secondes sur, par exemple :
 
 ```
 https://pycon.ci/paiement/succes?reference=PYCONCI-42-8F3A1C9B2E
@@ -210,8 +209,8 @@ La confirmation peut prendre quelques secondes, surtout en Mobile Money, où le 
 
 | `status` | Final ? | Message à afficher | Action |
 |---|---|---|---|
-| `pending` | Non | « Nous attendons la confirmation de votre paiement… » avec un indicateur de chargement | Continuer d'interroger |
-| `processing` | Non | Même message | Continuer d'interroger |
+| `pending` | Non | « Nous attendons la confirmation de votre paiement… » avec un indicateur de chargement. C'est aussi le statut après un paiement échoué, tant que le client peut réessayer. | Continuer d'interroger |
+| `processing` | Non | « Validez le paiement sur votre téléphone… » | Continuer d'interroger |
 | `completed` | **Oui** | « Paiement confirmé ! Vos billets ont été envoyés à *email*. Pensez à vérifier vos spams. » | Arrêter, vider le `localStorage` |
 | `failed` | **Oui** | « Le paiement n'a pas abouti. » | Bouton « Réessayer » (section 6) |
 | `cancelled` | **Oui** | « Paiement annulé ou lien expiré. » | Bouton « Réessayer » (section 6) |
@@ -230,7 +229,7 @@ Si le statut est toujours en attente au bout de 2 minutes, affiche : « La confi
 | `order_status` vaut `en_attente` | Rappeler `POST /payments` avec le **même `order_id`**. Tu obtiens une nouvelle `reference` et un nouveau `checkout_url`. |
 | `order_status` vaut `échoué` ou `annulé` | La commande est close et ses places sont libérées : refaire une commande (`POST /orders`), puis un paiement. |
 
-Le client ne peut pas payer deux fois la même commande : même si deux tentatives aboutissent, il ne reçoit qu'une seule série de billets.
+Évite de laisser deux pages de paiement ouvertes pour la même commande : si le client paie sur les deux, il est débité deux fois mais ne reçoit qu'une seule série de billets (la seconde est à rembourser à la main).
 
 ---
 
@@ -241,9 +240,9 @@ Le client ne peut pas payer deux fois la même commande : même si deux tentativ
 | **Double clic sur « Payer »** | Désactive le bouton dès le premier clic : chaque appel à `POST /payments` crée une nouvelle tentative. |
 | **Le client revient sans `?reference=`** (bouton retour, onglet fermé) | Utilise la référence gardée dans `localStorage` à l'étape ④. |
 | **Le client rouvre la page de retour plus tard** | Aucun problème : `GET /payments/{reference}` renvoie toujours le dernier statut. |
-| **Lien de paiement expiré** (plus de 15 minutes) | Le statut passera à `cancelled` : propose « Réessayer ». |
-| **Le client ferme GeniusPay sans payer** | Il revient sur `cancel_url`, le statut reste `pending` puis passe à `cancelled` : propose « Réessayer ». |
-| **Erreur `502` sur `POST /payments`** | GeniusPay est momentanément indisponible : « Le paiement est indisponible, réessayez dans un instant. » La commande reste valable. |
+| **Lien de paiement expiré** (plus de 15 minutes) | Le statut passe à `cancelled` et la commande à `échoué` : propose « Refaire une commande ». |
+| **Le client quitte SasPay sans payer** | Il ne passe pas par ta page de retour. Sur la billetterie, si le `localStorage` contient une référence, appelle `GET /payments/{reference}` : `pending` avec une commande `en_attente` = propose « Reprendre le paiement » (section 6) ; statut final = vide le `localStorage`. |
+| **Erreur `502` sur `POST /payments`** | SasPay est momentanément indisponible : « Le paiement est indisponible, réessayez dans un instant. » La commande reste valable. |
 
 ---
 
@@ -259,7 +258,7 @@ Les erreurs ont toujours la forme `{ "detail": "message" }`. Les erreurs `422` d
 | `POST /orders` | `404` | `Catégorie de billet introuvable` | Recharger la page |
 | `POST /orders` | `422` | (liste des champs) | Indiquer le champ invalide, par exemple un email mal écrit |
 | `POST /payments` | `400` | `Commande introuvable ou déjà traitée` | La commande est déjà payée ou close : vérifier son statut |
-| `POST /payments` | `422` | (liste des champs) | Il manque `success_url` ou `cancel_url` (bug front) |
+| `POST /payments` | `422` | (liste des champs) | Il manque `success_url` (bug front) |
 | `POST /payments` | `429` | — | Plus de 10 essais par minute : « Patientez un instant. » |
 | `POST /payments` | `502` | `Le service de paiement est indisponible, réessayez` | Bouton « Réessayer » |
 | `GET /payments/{ref}` | `404` | `Paiement introuvable` | Référence fausse ou incomplète : « Paiement introuvable. » |
@@ -321,7 +320,6 @@ export default function PaymentReturn() {
       body: JSON.stringify({
         order_id: payment.order_id,
         success_url: `${window.location.origin}/paiement/succes`,
-        cancel_url: `${window.location.origin}/paiement/echec`,
       }),
     });
     if (!res.ok) return setError("Impossible de relancer le paiement. Réessayez dans un instant.");
@@ -358,19 +356,20 @@ export default function PaymentReturn() {
 
 ## 10. Tester en local
 
-- **Sans clé GeniusPay**, le backend peut tourner en **mode simulation** (`GENIUSPAY_SIMULATION=true`, voir le README). `checkout_url` mène alors à une fausse page de paiement avec trois boutons : réussi, échoué, abandonné. Le retour sur ton site, le statut, les billets et l'email sont les vrais : ton code n'a rien à changer.
-- **Une offre de test** se crée côté backend avec `python -m app.create_test_offer` (« Billet de test », 100 XOF, 50 places, en vente dès aujourd'hui).
+- **Sans clé SasPay**, le backend peut tourner en **mode simulation** (`SASPAY_SIMULATION=true`, voir le README). `checkout_url` mène alors à une fausse page de paiement avec trois boutons. Comme chez SasPay, seul « Paiement réussi » renvoie sur ton site ; « échoué » laisse réessayer sur place, « abandonné » ne renvoie nulle part. Le statut, les billets et l'email sont les vrais : ton code n'a rien à changer.
+- **Une offre de test** se crée côté backend avec `python -m app.create_test_offer` (« Billet de test », 200 XOF (le minimum accepté par SasPay), 50 places, en vente dès aujourd'hui).
 - **Adresse email de test** : utilise une vraie adresse. Les domaines réservés comme `@test.local` sont refusés (`422`).
-- **Avec une clé sandbox** (`sk_sandbox_...`) côté backend, tout le parcours est réel mais sans argent : la page GeniusPay sandbox laisse choisir l'issue (succès, échec…).
-- **En local, le webhook ne t'atteint pas** : GeniusPay ne peut pas joindre `localhost`. Ce n'est pas grave, car `GET /payments/{reference}` va lui-même chercher le résultat chez GeniusPay. Le parcours marche donc quand même.
+- **Avec une clé sandbox** (`sk_test_...`) côté backend, tout le parcours est réel mais sans argent. Le dernier chiffre du numéro de téléphone saisi décide du résultat : `0` = succès, `1` = échec, `2` = solde insuffisant, `9` = reste en attente.
+- **En local, le webhook ne t'atteint pas** : SasPay ne peut pas joindre `localhost`. Ce n'est pas grave, car `GET /payments/{reference}` va lui-même chercher le résultat chez SasPay. Le parcours marche donc quand même.
 - **CORS :** l'adresse de ton front doit figurer dans `ALLOWED_ORIGINS` côté backend. `http://localhost:3000` et `http://localhost:5173` y sont déjà.
 
 ---
 
 ## 11. Checklist avant la mise en ligne
 
-- [ ] `success_url` et `cancel_url` pointent vers le vrai domaine (pas `localhost`)
+- [ ] `success_url` pointe vers le vrai domaine (pas `localhost`)
 - [ ] Le bouton « Payer » se désactive au premier clic
+- [ ] La billetterie propose de reprendre un paiement laissé en cours
 - [ ] La page de retour fonctionne aussi sans `?reference=` (avec le `localStorage`)
 - [ ] Le site n'affiche jamais « Paiement réussi » sans `status === "completed"`
 - [ ] Les messages d'erreur de la section 8 sont tous prévus

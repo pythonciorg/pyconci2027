@@ -23,7 +23,7 @@
 - [Mot de passe oublié](#-mot-de-passe-oublié)
 - [Propositions CFP](#-propositions-cfp)
 - [Modèle de gestion des quotas](#-modèle-de-gestion-des-quotas-billetterie)
-- [Paiement en ligne (GeniusPay)](#-paiement-en-ligne-geniuspay)
+- [Paiement en ligne (SasPay)](#-paiement-en-ligne-saspay)
 - [Multilinguisme (FR / EN)](#-multilinguisme-fr--en)
 - [Sécurité](#-sécurité)
 - [Sauvegardes automatisées](#-sauvegardes-automatisées)
@@ -55,7 +55,7 @@ Le projet est **entièrement conteneurisé** (API, base de données, sauvegardes
 | Migrations | **Alembic** |
 | Authentification | **JWT** (access + refresh tokens), hachage **bcrypt** |
 | Rate limiting | **slowapi** |
-| Paiement | **GeniusPay** (Mobile Money + carte bancaire) |
+| Paiement | **SasPay** (Mobile Money + carte bancaire) |
 | Traduction automatique | **DeepL API** |
 | Génération de QR codes | **qrcode** + **Pillow** |
 | Tests | **pytest** + **pytest-asyncio** + **httpx** (client de test ASGI) |
@@ -80,7 +80,9 @@ backend_pycon/
 │   ├── models/                   # Modèles SQLAlchemy (un fichier par entité)
 │   ├── schemas/                  # Schémas Pydantic (validation entrée/sortie)
 │   ├── services/                 # Logique métier réutilisable
-│   │   ├── geniuspay_client.py    # Client HTTP vers GeniusPay
+│   │   ├── saspay_client.py       # Client HTTP vers SasPay
+│   │   ├── saspay_simulator.py    # Fausse page de paiement pour les tests
+│   │   ├── payment_service.py     # Suivi des paiements, rattrapage périodique
 │   │   ├── qrcode_service.py      # Génération d'images de QR code
 │   │   ├── ticket_service.py      # Création des billets après paiement
 │   │   └── translation_service.py # Traduction automatique DeepL
@@ -161,11 +163,10 @@ Renseigner ensuite les valeurs réelles dans `.env` (voir section suivante).
 | `EVENT_NAME` | Nom de l'événement, imprimé sur les billets PDF | `PyCon Côte d'Ivoire 2027` |
 | `EVENT_DATES` | Dates imprimées sur les billets | `14 et 15 mai 2027` |
 | `EVENT_VENUE` | Lieu imprimé sur les billets | `Abidjan, Palais de la Culture` |
-| `GENIUSPAY_API_KEY` | Clé publique GeniusPay (facultative, non utilisée par le backend) | `pk_sandbox_...` |
-| `GENIUSPAY_API_SECRET` | Clé secrète GeniusPay ; son préfixe choisit l'environnement | `sk_sandbox_...` ou `sk_live_...` |
-| `GENIUSPAY_WEBHOOK_SECRET` | Secret des webhooks (distinct de la clé ; la sandbox a le sien) | `whsec_...` en production |
-| `GENIUSPAY_ENVIRONMENT` | Étiquette enregistrée sur les paiements si GeniusPay ne la donne pas | `sandbox` ou `live` |
-| `GENIUSPAY_SIMULATION` | `true` = fausse page de paiement pour tester sans clé GeniusPay ([voir plus bas](#tester-sans-clé-geniuspay-mode-simulation)). **Jamais en production.** | `false` |
+| `SASPAY_ENVIRONMENT` | `sandbox` (tests) ou `live` (**argent réel**) : choisit l'URL SasPay appelée | `sandbox` |
+| `SASPAY_API_KEY` | Clé secrète SasPay ; doit correspondre à l'environnement | `sk_test_...` ou `sk_live_...` |
+| `SASPAY_WEBHOOK_SECRET` | Secret de signature du webhook. Vide = tous les webhooks sont refusés | *(secret)* |
+| `SASPAY_SIMULATION` | `true` = fausse page de paiement pour tester sans clé SasPay ([voir plus bas](#tester-sans-clé-saspay-mode-simulation)). **Jamais en production.** | `false` |
 | `DEEPL_API_KEY` | Clé API DeepL (traduction automatique) | `xxxxxxxx-xxxx-xxxx:fx` |
 | `ALLOWED_ORIGINS` | Origines autorisées en CORS, séparées par des virgules | `http://localhost:3000,https://pycon.ci/` |
 | `APP_HOST` | Hôte d'écoute de l'API | `0.0.0.0` |
@@ -625,22 +626,22 @@ Le champ `sold` (nombre de billets réellement émis après paiement confirmé) 
 
 ---
 
-## 💳 Paiement en ligne (GeniusPay)
+## 💳 Paiement en ligne (SasPay)
 
 > 👉 **Développeurs front :** le guide pas à pas, avec le code d'exemple, les écrans à prévoir et les cas particuliers, se trouve dans [docs/PAIEMENT_FRONT.md](docs/PAIEMENT_FRONT.md).
 
-Le paiement passe par la **page de paiement hébergée de GeniusPay** (API v2). Le client y paie par Mobile Money ou par carte. Le front ne manipule ni clé API, ni numéro de carte : il redirige le client, puis demande le résultat au backend.
+Le paiement passe par la **page de paiement hébergée de SasPay**. Le client y paie par Mobile Money ou par carte. Le front ne manipule ni clé API, ni numéro de carte : il redirige le client, puis demande le résultat au backend.
 
 ### Parcours, étape par étape
 
 ```
-Front                          Backend                          GeniusPay
+Front                          Backend                          SasPay
   │ 1. POST /orders ─────────────▶ │                                  │
   │ ◀──────────── { id, ... } ──── │                                  │
   │ 2. POST /payments ───────────▶ │ ── crée le paiement ───────────▶ │
   │ ◀─ { reference, checkout_url } │ ◀──────────── checkout_url ───── │
   │ 3. redirection vers checkout_url ───────────────────────────────▶ │  le client paie
-  │ ◀───────── 4. retour sur success_url?reference=... (ou cancel_url) │
+  │ ◀───── 4. retour sur success_url?reference=... (succès seulement) │
   │                                │ ◀──── 5. webhook (en parallèle) ─ │
   │ 6. GET /payments/{reference} ▶ │ ── relit le statut ────────────▶ │
   │ ◀──── { status: completed } ── │  → billets créés, PDF par email   │
@@ -665,8 +666,7 @@ La réponse contient l'`id` de la commande. Les places sont réservées tant que
 ```json
 {
   "order_id": 42,
-  "success_url": "https://pycon.ci/paiement/succes",
-  "cancel_url": "https://pycon.ci/paiement/echec"
+  "success_url": "https://pycon.ci/paiement/succes"
 }
 ```
 
@@ -680,23 +680,23 @@ Réponse :
   "currency": "XOF",
   "order_id": 42,
   "order_status": "en_attente",
-  "checkout_url": "https://pay.geniuspay.ci/..."
+  "checkout_url": "https://pay.saspay.me/checkout/..."
 }
 ```
 
 - `success_url` : page du front où le client revient après un paiement réussi.
-- `cancel_url` : page du front où il revient après un abandon ou un échec. L'ancien nom `error_url` est encore accepté.
-- Le backend ajoute lui-même `?reference=PYCONCI-...` à ces deux adresses, car GeniusPay n'y ajoute rien. Si l'adresse a déjà des paramètres, ils sont conservés.
+- `cancel_url` est encore accepté mais **inutilisé** : SasPay ne renvoie pas le client après un échec ou un abandon.
+- Le backend ajoute lui-même `?reference=PYCONCI-...` à `success_url`, car SasPay n'y ajoute rien. Si l'adresse a déjà des paramètres, ils sont conservés.
 
-**3. Rediriger le client** : `window.location.href = checkout_url`. Le lien **expire au bout de 15 minutes**.
+**3. Rediriger le client** : garder d'abord `reference` (`localStorage`), puis `window.location.href = checkout_url`. Le lien **expire au bout de 15 minutes**. Si le paiement échoue, le client peut réessayer directement sur la page SasPay.
 
 **4. Page de retour** : lire `reference` dans l'URL (`new URLSearchParams(location.search).get("reference")`).
 
 > ⚠️ Arriver sur `success_url` **ne prouve pas** que le client a payé : n'importe qui peut ouvrir cette adresse. Seul le statut renvoyé par le backend fait foi.
 
-**5. Webhook** : GeniusPay prévient le backend de son côté. Le front n'a rien à faire.
+**5. Webhook** : SasPay prévient le backend de son côté. Le front n'a rien à faire.
 
-**6. Afficher le résultat** : `GET /payments/{reference}`, toutes les 3 secondes environ, jusqu'à un statut final. Tant que le paiement est en attente, le backend interroge lui-même GeniusPay : le résultat arrive même si le webhook tarde.
+**6. Afficher le résultat** : `GET /payments/{reference}`, toutes les 3 secondes environ, jusqu'à un statut final. Tant que le paiement est en attente, le backend interroge lui-même SasPay : le résultat arrive même si le webhook tarde.
 
 | `status` | Que faire côté front |
 |---|---|
@@ -709,7 +709,7 @@ Réponse :
 
 ### Réessayer un paiement
 
-Tant que la commande est `en_attente`, on peut rappeler `POST /payments` avec le même `order_id` : le backend crée une nouvelle tentative, avec une nouvelle `reference` et un nouveau `checkout_url`. C'est le cas quand le lien a expiré ou que le client a fermé la page. Une commande n'est jamais payée deux fois : si deux tentatives aboutissent, une seule série de billets est émise.
+Tant que la commande est `en_attente`, on peut rappeler `POST /payments` avec le même `order_id` : le backend crée une nouvelle tentative, avec une nouvelle `reference` et un nouveau `checkout_url`. C'est le cas quand le lien a expiré ou que le client a fermé la page. Si deux tentatives aboutissent quand même, une seule série de billets est émise et les logs de l'API signalent « payée deux fois » : la seconde est à rembourser à la main.
 
 Quand la commande est passée `échoué`, `POST /payments` répond `400` : il faut créer une nouvelle commande (étape 1). Les places de l'ancienne ont été libérées.
 
@@ -718,37 +718,44 @@ Quand la commande est passée `échoué`, `POST /payments` répond `400` : il fa
 | Route | Code | Signification |
 |---|---|---|
 | `POST /payments` | `400` | Commande introuvable ou déjà traitée (payée, échouée, annulée) |
-| `POST /payments` | `422` | Champ manquant, par exemple `cancel_url` |
+| `POST /payments` | `422` | Champ manquant, par exemple `success_url` |
 | `POST /payments` | `429` | Trop de tentatives (10 par minute) |
-| `POST /payments` | `502` | GeniusPay indisponible : afficher un message et proposer de réessayer |
+| `POST /payments` | `502` | SasPay indisponible : afficher un message et proposer de réessayer |
 | `GET /payments/{reference}` | `404` | Référence inconnue |
 | `GET /payments/{reference}` | `429` | Trop d'appels (30 par minute) : espacer l'interrogation |
 
 ### Ce que fait le backend (pour la maintenance)
 
-- **Client** : [app/services/geniuspay_client.py](app/services/geniuspay_client.py). Il appelle `https://api.geniuspay.ci/v2` avec `Authorization: Bearer <GENIUSPAY_API_SECRET>`. La même URL sert à la sandbox et à la production : c'est la clé (`sk_sandbox_...` ou `sk_live_...`) qui choisit l'environnement.
-- **Une référence par tentative** : `PYCONCI-<id commande>-<aléatoire>`, envoyée à GeniusPay comme `reference`, avec une clé d'idempotence.
-- **Webhook** : `POST /payments/webhook/geniuspay`.
-  - La signature `X-GeniusPay-Signature: t=<horodatage>,v1=<hex>` est vérifiée : HMAC-SHA256 de `<horodatage>.<corps brut>` avec `GENIUSPAY_WEBHOOK_SECRET`. Au-delà de 5 minutes d'écart, le webhook est refusé.
-  - Le backend comprend les deux formats : production (`transaction_ref`, à plat) et sandbox (`data.reference`).
-  - Il ne croit pas le contenu du message : il **relit le statut chez GeniusPay** (`GET /v2/payments/{reference}`) avant de l'appliquer.
-  - Si GeniusPay est injoignable, il répond `503` pour que GeniusPay renvoie le webhook plus tard (un `4xx` serait définitif).
+- **Client** : [app/services/saspay_client.py](app/services/saspay_client.py). Sandbox et production ont **deux URL différentes** (`sandbox-api.saspay.me` et `api.saspay.me`), choisies par `SASPAY_ENVIRONMENT`.
+  - ⚠️ Pour SasPay, le préfixe de la clé n'est qu'une étiquette : une clé `sk_test_` envoyée à l'URL de production y traite de l'argent réel. Le backend refuse donc une clé qui ne correspond pas à l'environnement (`502` sur `POST /payments`, raison dans les logs).
+- **Une référence par tentative** : `PYCONCI-<id commande>-<aléatoire>`. Chaque tentative crée une session de checkout SasPay.
+- **Webhook** : `POST /payments/webhook/saspay`.
+  - La signature `X-Webhook-Signature` est vérifiée : HMAC-SHA256 de `<X-Webhook-Timestamp>.<corps brut>` avec `SASPAY_WEBHOOK_SECRET`. Au-delà de 5 minutes d'écart, le webhook est refusé.
+  - Il ne contient que l'identifiant de la *transaction* : le backend retrouve la session correspondante dans le détail de la transaction (`checkout_session`).
+  - Il ne croit pas le contenu du message : il **relit le statut chez SasPay** avant de l'appliquer.
+  - Si SasPay est injoignable, il répond `503` pour que SasPay renvoie le webhook plus tard (5 essais sur environ 2 h 30).
+- **Rattrapage périodique** ([app/services/payment_service.py](app/services/payment_service.py)) : toutes les 2 minutes, l'API relit les paiements encore ouverts. Il émet les billets si le webhook n'est jamais arrivé, et ferme les tentatives abandonnées depuis plus de 15 minutes pour **libérer leurs places** (SasPay n'envoie aucun webhook dans ce cas).
+- **Paiement échoué** : la session SasPay reste ouverte et le client peut réessayer. La tentative reste `pending`, elle ne passe pas `failed`.
 - **Pas de double émission** : la commande est verrouillée pendant la mise à jour. Un webhook rejoué, ou un webhook et une consultation simultanés, ne créent pas de seconds billets.
 - **Échec d'une tentative** : la commande ne passe `échoué` que si aucune autre tentative n'est encore en cours.
 
-### Configurer GeniusPay
+### Configurer SasPay
 
-1. Dans le tableau de bord GeniusPay, récupérer la clé secrète (`sk_sandbox_...` pour tester) et la mettre dans `GENIUSPAY_API_SECRET`.
-2. Dans Application > Intégration > Webhooks, déclarer l'URL `https://<domaine de l'API>/payments/webhook/geniuspay` (HTTPS obligatoire, une seule URL par application).
-3. Copier le secret webhook dans `GENIUSPAY_WEBHOOK_SECRET`. Attention, la sandbox a son propre secret, différent du secret de production (`whsec_...`).
+1. **Compte sandbox** : sur [app.saspay.me](https://app.saspay.me), passer le sélecteur du menu sur « Sandbox » et créer un compte sandbox (séparé du compte de production, sans KYC).
+2. **Clé** : section Développeur, créer une clé `sk_test_...` avec le droit d'encaisser (`PAYIN` ou `BOTH`), et la mettre dans `SASPAY_API_KEY`, avec `SASPAY_ENVIRONMENT=sandbox`.
+3. **Webhook** : Développeur > Webhooks, déclarer `https://<domaine de l'API>/payments/webhook/saspay` et cocher `transaction.success` et `transaction.failed`. Copier **tout de suite** le secret dans `SASPAY_WEBHOOK_SECRET` : il n'est affiché qu'une fois.
+4. **Frais** : dans Paramètres > Frais, choisir `DEDUCTED`, en sandbox **et** en production. Le client paie alors le prix affiché et les frais sont retirés de la somme reçue. Le backend demande aussi `DEDUCTED` à chaque session, mais cela ne suffit pas : en sandbox (28/12/2026), SasPay a quand même appliqué le `ADD_ON` du compte et débité 421 XOF pour 400.
+5. Redémarrer l'API : `docker compose up -d api` (un simple `restart` ne relit pas `.env`).
 
-**Tester en sandbox** : la page de paiement sandbox laisse choisir l'issue (succès, échec…). Aucun argent réel ne circule.
+**Tester en sandbox** : le dernier chiffre du numéro de téléphone saisi décide du résultat. `0` = succès, `1` = échec, `2` = solde insuffisant, `9` = reste en attente.
 
-### Tester sans clé GeniusPay (mode simulation)
+**Passer en production** : `SASPAY_ENVIRONMENT=live`, une clé `sk_live_...`, le secret du webhook de production, puis un premier paiement réel d'un petit montant.
 
-Sans clé GeniusPay, `POST /payments` répond `502`. Pour que l'équipe front puisse quand même faire un achat de bout en bout :
+### Tester sans clé SasPay (mode simulation)
 
-1. Dans `.env`, mettre `GENIUSPAY_SIMULATION=true`, puis redémarrer l'API (`docker compose restart api`).
+Sans clé SasPay, `POST /payments` répond `502`. Pour que l'équipe front puisse quand même faire un achat de bout en bout :
+
+1. Dans `.env`, mettre `SASPAY_SIMULATION=true`, puis recréer le conteneur de l'API (`docker compose up -d api`).
 2. Créer une offre de test, en vente dès aujourd'hui :
 
    ```bash
@@ -757,17 +764,17 @@ Sans clé GeniusPay, `POST /payments` répond `502`. Pour que l'équipe front pu
    docker exec -it pyconci_api python -m app.create_test_offer --price 500 --quota 20
    ```
 
-   Par défaut : « Billet de test », 100 XOF, 50 places, sans date de fin. Relancer la commande ne crée pas de doublon : elle rouvre la même offre.
-3. Le front suit le parcours normal. `checkout_url` mène alors à une page servie par l'API, avec trois boutons : **Paiement réussi**, **Paiement échoué**, **Paiement abandonné**. Le clic renvoie le navigateur sur `success_url` ou `cancel_url` avec `?reference=...`, exactement comme GeniusPay.
+   Par défaut : « Billet de test », 200 XOF (le minimum accepté par SasPay), 50 places, sans date de fin. Relancer la commande ne crée pas de doublon : elle rouvre la même offre.
+3. Le front suit le parcours normal. `checkout_url` mène alors à une page servie par l'API, avec trois boutons. Comme chez SasPay, seul **Paiement réussi** renvoie sur `success_url` avec `?reference=...`. **Paiement échoué** laisse réessayer sur place, et **Paiement abandonné** ferme la session sans renvoyer le client.
 4. Tout le reste est réel : statut du paiement, commande payée, places décomptées, billets créés et email avec le PDF.
 
 À savoir :
 - **Emails** : avec `SMTP_HOST` renseigné, l'email des billets part vraiment à l'adresse de la commande. Avec `SMTP_HOST` vide, il est seulement affiché dans les logs de l'API (`docker logs pyconci_api`).
 - **Adresses de test** : les domaines réservés (`@test.local`, `@exemple.test`, `localhost`…) sont refusés par `POST /orders` (`422`). Utiliser une vraie adresse.
-- **Redémarrage** : les paiements simulés sont gardés en mémoire. Après un redémarrage de l'API, un paiement simulé en cours reste `pending` : il suffit d'en relancer un.
-- **Avant l'ouverture des ventes** : remettre `GENIUSPAY_SIMULATION=false` et fermer l'offre de test (dans le back-office, lui donner une date de fin passée), sinon elle reste visible sur le site. Avec une clé `sk_live_`, la simulation est refusée.
+- **Redémarrage** : les paiements simulés sont gardés en mémoire. Après un redémarrage de l'API, un paiement simulé en cours est perdu et expire au bout de 15 minutes : il suffit d'en relancer un.
+- **Avant l'ouverture des ventes** : remettre `SASPAY_SIMULATION=false` et fermer l'offre de test (dans le back-office, lui donner une date de fin passée), sinon elle reste visible sur le site. Avec `SASPAY_ENVIRONMENT=live` ou une clé `sk_live_`, la simulation est refusée.
 
-> ⏳ **Pas encore validé avec une vraie clé sandbox.** Le code suit la documentation GeniusPay v2 (docs.geniuspay.ci) et les tests automatisés simulent GeniusPay. Un premier paiement sandbox de bout en bout reste à faire avant la mise en production.
+> ✅ **Validé en sandbox le 28/12/2026** : commande, paiement, webhook signé et billet, de bout en bout. Reste à faire en production : un premier paiement réel d'un petit montant.
 
 ---
 
@@ -814,7 +821,7 @@ GET /translations/?entity_type=article&entity_id=1&language=en
 | **CORS** | Origines strictement limitées via `ALLOWED_ORIGINS`, jamais de wildcard combiné aux identifiants |
 | **Contrôle d'accès** | Chaque commande n'est consultable que par son propriétaire ou un compte admin/staff |
 | **Mots de passe** | Hachage **bcrypt**, jamais stockés ni renvoyés en clair |
-| **Webhooks de paiement** | Signature HMAC-SHA256 vérifiée avec le secret webhook, 5 minutes de tolérance, statut relu chez GeniusPay avant d'être appliqué |
+| **Webhooks de paiement** | Signature HMAC-SHA256 vérifiée avec le secret webhook, 5 minutes de tolérance, statut relu chez SasPay avant d'être appliqué |
 
 ---
 
@@ -844,7 +851,7 @@ docker exec -it pyconci_backup sh -c "zcat /backups/<fichier>.sql.gz | PGPASSWOR
 Le projet dispose d'une suite de tests d'intégration couvrant les modules critiques : **authentification**, **CFP**, **paiement**.
 
 - Base de données PostgreSQL **entièrement séparée** (`pyconci_test_suite`), recréée à chaque test
-- Le service de paiement externe **GeniusPay est simulé** (mock), aucun test ne dépend d'une vraie clé API
+- Le service de paiement externe **SasPay est simulé** (mock), aucun test ne dépend d'une vraie clé API
 - Le limiteur de débit est réinitialisé automatiquement avant chaque test
 
 ### Lancer toute la suite
@@ -1040,16 +1047,16 @@ Le détail technique (structure du code, ajout d'un écran, charte graphique, co
 | Méthode | Route | Accès |
 |---|---|---|
 | GET | `/tickets/categories` | Public |
-| POST | `/tickets/categories` | Admin (prix ≥ 0, au moins 1 place, clôture après l'ouverture) |
+| POST | `/tickets/categories` | Admin (prix ≥ 200 XOF, ou 0 ; au moins 1 place, clôture après l'ouverture) |
 | PUT | `/tickets/categories/{id}` | Admin (quota jamais sous les places déjà réservées) |
 | POST | `/tickets/{qr_code}/verify` | Admin / Staff (scan à l'entrée : marque le billet « utilisé ») |
 | POST | `/orders` | Public / Authentifié optionnel ; refusé hors de la période de vente de la catégorie |
 | GET | `/orders/me` | Authentifié : mes commandes et mes billets (y compris les achats sans compte faits avec mon email) |
 | GET | `/orders/me/{id}/tickets.pdf` | Authentifié, propriétaire : PDF de mes billets |
 | GET | `/orders/{id}` | Propriétaire / Admin / Staff |
-| POST | `/payments` | Public (10/minute) ; voir [Paiement en ligne](#-paiement-en-ligne-geniuspay) |
-| GET | `/payments/{reference}` | Public (30/minute) ; interroge GeniusPay tant que le paiement est en attente |
-| POST | `/payments/webhook/geniuspay` | GeniusPay uniquement (signature vérifiée) ; un webhook déjà traité est ignoré |
+| POST | `/payments` | Public (10/minute) ; voir [Paiement en ligne](#-paiement-en-ligne-saspay) |
+| GET | `/payments/{reference}` | Public (30/minute) ; interroge SasPay tant que le paiement est en attente |
+| POST | `/payments/webhook/saspay` | SasPay uniquement (signature vérifiée) ; un webhook déjà traité est ignoré |
 | GET | `/admin/orders` | Admin |
 | GET | `/admin/orders/{id}/tickets.pdf` | Admin (billets non annulés, en PDF) |
 | POST | `/admin/orders/{id}/resend-tickets` | Admin (renvoie le PDF par email) |

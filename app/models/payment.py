@@ -27,8 +27,11 @@ class Payment(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"), nullable=False, index=True)
-    geniuspay_id: Mapped[str] = mapped_column(String(255), nullable=False, unique=True, index=True)
-    geniuspay_reference: Mapped[str] = mapped_column(String(255), nullable=False, unique=True, index=True)
+    # Session de checkout SasPay, puis transaction créée quand le client paie.
+    provider_session_id: Mapped[str] = mapped_column(String(255), nullable=False, unique=True, index=True)
+    provider_transaction_id: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    # Notre référence (PYCONCI-...), celle que le front utilise.
+    reference: Mapped[str] = mapped_column(String(255), nullable=False, unique=True, index=True)
     amount: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
     fee: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
     net_amount: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)

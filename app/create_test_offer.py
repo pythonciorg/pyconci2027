@@ -25,6 +25,7 @@ from app.db.base import metadata  # noqa: F401 — enregistre tous les modèles 
 from app.db.session import AsyncSessionLocal, engine
 from app.models.order import INACTIVE_ORDER_STATUSES, Order
 from app.models.ticket_category import TicketCategory
+from app.services.saspay_client import SasPayClientError, get_saspay_client
 
 DEFAULT_NAME = "Billet de test"
 
@@ -68,7 +69,7 @@ async def _run(name: str, price: float, quota: int):
 def main() -> int:
     parser = argparse.ArgumentParser(description="Crée ou rouvre une catégorie de billet de test.")
     parser.add_argument("--name", default=DEFAULT_NAME, help=f"Nom affiché (défaut : {DEFAULT_NAME})")
-    parser.add_argument("--price", type=float, default=100, help="Prix d'un billet en XOF (défaut : 100)")
+    parser.add_argument("--price", type=float, default=200, help="Prix d'un billet en XOF (défaut : 200, le minimum de SasPay)")
     parser.add_argument("--quota", type=int, default=50, help="Nombre de places (défaut : 50)")
     args = parser.parse_args()
     if args.price < 0 or args.quota < 1:
@@ -84,16 +85,20 @@ def main() -> int:
     )
 
     settings = get_settings()
-    if settings.geniuspay_simulation:
+    if settings.saspay_simulation:
         print("Paiement : mode simulation actif, aucun argent ne sera débité.")
-    elif not settings.geniuspay_api_secret.startswith(("sk_sandbox_", "sk_live_")) or "example" in settings.geniuspay_api_secret:
+        return 0
+    try:
+        get_saspay_client()
+    except SasPayClientError as exc:
         print(
-            "Attention : aucune clé GeniusPay valide. Le paiement répondra 502. "
-            "Pour tester sans clé, mettre GENIUSPAY_SIMULATION=true dans .env puis redémarrer l'API.",
+            f"Attention : {exc}. Le paiement répondra 502. "
+            "Pour tester sans clé, mettre SASPAY_SIMULATION=true dans .env puis redémarrer l'API.",
             file=sys.stderr,
         )
-    elif settings.geniuspay_api_secret.startswith("sk_live_"):
-        print("Attention : clé GeniusPay de PRODUCTION, un achat débitera de l'argent réel.", file=sys.stderr)
+    else:
+        if settings.saspay_environment == "live":
+            print("Attention : SasPay en PRODUCTION, un achat débitera de l'argent réel.", file=sys.stderr)
     return 0
 
 
