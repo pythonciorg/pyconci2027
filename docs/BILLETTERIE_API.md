@@ -34,8 +34,8 @@ Ce document décrit **chaque route** de la billetterie : à quoi elle sert, qui 
 14. [`GET /admin/tickets`](#14-get-admintickets) : lister les billets
 15. [`PATCH /admin/tickets/{ticket_id}`](#15-patch-adminticketsticket_id) : changer le statut d'un billet
 
-**Réservé à GeniusPay**
-16. [`POST /payments/webhook/geniuspay`](#16-post-paymentswebhookgeniuspay) : ne jamais l'appeler depuis le front
+**Réservé à SasPay**
+16. [`POST /payments/webhook/saspay`](#16-post-paymentswebhooksaspay) : ne jamais l'appeler depuis le front
 
 ---
 
@@ -259,7 +259,7 @@ const res = await fetch(`${API_URL}/orders`, {
 
 ## 3. `POST /payments`
 
-**À quoi ça sert :** obtenir le lien de la page de paiement GeniusPay pour une commande.
+**À quoi ça sert :** obtenir le lien de la page de paiement SasPay pour une commande.
 
 **Accès :** public. 10 appels par minute au plus.
 
@@ -269,9 +269,9 @@ const res = await fetch(`${API_URL}/orders`, {
 |---|---|---|---|
 | `order_id` | entier | oui | `id` renvoyé par `POST /orders` |
 | `success_url` | texte (URL) | oui | Page de ton site où revient le client après un paiement réussi |
-| `cancel_url` | texte (URL) | oui | Page où il revient après un abandon ou un échec. L'ancien nom `error_url` est encore accepté. |
+| `cancel_url` | texte (URL) | non | Encore accepté, mais **inutilisé** : SasPay ne renvoie pas le client après un échec ou un abandon |
 
-Le backend ajoute lui-même `?reference=...` à ces deux URL : ne l'ajoute pas.
+Le backend ajoute lui-même `?reference=...` à `success_url` : ne l'ajoute pas.
 
 **Exemple :**
 
@@ -282,10 +282,10 @@ const res = await fetch(`${API_URL}/payments`, {
   body: JSON.stringify({
     order_id: 42,
     success_url: `${window.location.origin}/paiement/succes`,
-    cancel_url: `${window.location.origin}/paiement/echec`,
   }),
 });
 const payment = await res.json();
+localStorage.setItem("pyconci_last_payment", payment.reference); // avant de rediriger
 window.location.href = payment.checkout_url;
 ```
 
@@ -299,7 +299,7 @@ window.location.href = payment.checkout_url;
   "currency": "XOF",
   "order_id": 42,
   "order_status": "en_attente",
-  "checkout_url": "https://pay.geniuspay.ci/..."
+  "checkout_url": "https://pay.saspay.me/checkout/..."
 }
 ```
 
@@ -317,9 +317,9 @@ window.location.href = payment.checkout_url;
 | Code | `detail` | Quand | Que faire |
 |---|---|---|---|
 | `400` | `Commande introuvable ou déjà traitée` | Mauvais `order_id`, ou commande déjà `payé` / `échoué` / `annulé` | Une commande close ne se repaie pas : en créer une nouvelle |
-| `422` | (liste) | `success_url` ou `cancel_url` manquant | Bug front, à corriger |
+| `422` | (liste) | `success_url` manquant | Bug front, à corriger |
 | `429` | — | Plus de 10 appels par minute | « Patientez un instant. » |
-| `502` | `Le service de paiement est indisponible, réessayez` | GeniusPay ne répond pas (ou backend sans clé GeniusPay) | Bouton « Réessayer » ; la commande reste valable |
+| `502` | `Le service de paiement est indisponible, réessayez` | SasPay ne répond pas (ou backend sans clé SasPay) | Bouton « Réessayer » ; la commande reste valable |
 
 ---
 
@@ -333,7 +333,7 @@ window.location.href = payment.checkout_url;
 
 | Paramètre | Signification |
 |---|---|
-| `reference` | La référence reçue de `POST /payments`, ou lue dans `?reference=` au retour de GeniusPay |
+| `reference` | La référence reçue de `POST /payments`, ou lue dans `?reference=` au retour de SasPay |
 
 **Exemple :**
 
@@ -359,7 +359,7 @@ const payment = await res.json();
 
 Les champs sont les mêmes que pour `POST /payments`, mais `checkout_url` vaut toujours `null` ici.
 
-**Comment l'utiliser :** appelle la route toutes les 3 secondes tant que `status` vaut `pending` ou `processing`, pendant 2 minutes au plus. Tant que le paiement est en attente, chaque appel fait vérifier le statut chez GeniusPay.
+**Comment l'utiliser :** appelle la route toutes les 3 secondes tant que `status` vaut `pending` ou `processing`, pendant 2 minutes au plus. Tant que le paiement est en attente, chaque appel fait vérifier le statut chez SasPay.
 
 | `status` | Que faire |
 |---|---|
@@ -583,7 +583,7 @@ Toutes ces routes demandent un token **admin**, sauf `GET /admin/tickets` qui ac
 | Champ | Type | Obligatoire | Règles |
 |---|---|---|---|
 | `name` | texte | oui | 1 à 150 caractères |
-| `price` | nombre | oui | 0 ou plus (0 = gratuit) |
+| `price` | nombre | oui | 200 XOF minimum, imposé par SasPay. 0 est accepté, mais une commande gratuite ne peut pas encore être finalisée |
 | `currency` | texte | non | `XOF` par défaut |
 | `quota` | entier | oui | 1 ou plus : nombre total de places |
 | `sale_start` | date | non | `AAAA-MM-JJ` ; absent = vente ouverte tout de suite |
@@ -772,8 +772,8 @@ L'email part en arrière-plan, quelques secondes après la réponse.
 
 ---
 
-# Réservé à GeniusPay
+# Réservé à SasPay
 
-## 16. `POST /payments/webhook/geniuspay`
+## 16. `POST /payments/webhook/saspay`
 
-**Ne jamais appeler cette route depuis le front.** C'est GeniusPay qui l'appelle pour prévenir le backend d'un changement de statut. Elle refuse tout appel sans signature GeniusPay valide (`401`). Le front obtient le même résultat avec `GET /payments/{reference}`.
+**Ne jamais appeler cette route depuis le front.** C'est SasPay qui l'appelle pour prévenir le backend d'un changement de statut. Elle refuse tout appel sans signature SasPay valide (`401`). Le front obtient le même résultat avec `GET /payments/{reference}`.

@@ -1,3 +1,6 @@
+import asyncio
+from contextlib import asynccontextmanager, suppress
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -23,6 +26,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from app.core.config import get_settings
+from app.services.payment_service import reconcile_forever
 
 settings = get_settings()
 
@@ -36,11 +40,24 @@ class LimitBodySizeMiddleware(BaseHTTPMiddleware):
                 content={"detail": "Corps de requête trop volumineux"},
             )
         return await call_next(request)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Rattrape les paiements dont le webhook n'est pas arrivé et ferme les abandons.
+    task = asyncio.create_task(reconcile_forever())
+    yield
+    task.cancel()
+    with suppress(asyncio.CancelledError):
+        await task
+
+
 def create_app() -> FastAPI:
     app = FastAPI(
         title="PyCon Côte d'Ivoire 2027 API",
         version="0.1.0",
-        description="API backend pour la première édition de PyCon CI 2027, incluant billetterie, CFP, paiement GeniusPay et programme.",
+        description="API backend pour la première édition de PyCon CI 2027, incluant billetterie, CFP, paiement SasPay et programme.",
+        lifespan=lifespan,
     )
 
     app.state.limiter = limiter

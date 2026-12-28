@@ -179,6 +179,18 @@ async def test_ticket_categories_rules(client, db_session):
     assert response.status_code == 200
     assert response.json()["quota"] == 2 and response.json()["price"] == 20000
 
+    # SasPay refuse les montants sous 200 XOF : l'admin ne peut pas fixer un tel prix.
+    assert (await client.put(category_url, json={"price": 199}, headers=auth(token))).status_code == 422
+    cheap = {"name": "Cheap", "price": 199, "quota": 10}
+    assert (await client.post("/tickets/categories", json=cheap, headers=auth(token))).status_code == 422
+    assert (await client.put(category_url, json={"price": 200}, headers=auth(token))).status_code == 200
+    # Une ancienne catégorie sous le minimum reste modifiable.
+    old = TicketCategory(name="Ancienne", price=100, currency="XOF", quota=10)
+    db_session.add(old)
+    await db_session.commit()
+    kept = await client.put(f"/tickets/categories/{old.id}", json={"quota": 20}, headers=auth(token))
+    assert kept.status_code == 200 and kept.json()["price"] == 100
+
     # La période de vente est appliquée aux commandes.
     buyer = {"customer_name": "Awa", "customer_email": "awa@client.ci", "customer_phone": "+2250700000000", "quantity": 1}
     future = {"name": "Early", "price": 5000, "quota": 10, "sale_start": str(today + timedelta(days=3))}

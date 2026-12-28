@@ -28,6 +28,9 @@ function saleState(category: TicketCategory): { label: string; color: string } {
 
 const formatDay = (day: string | null) => (day ? dayjs(day).format('DD/MM/YYYY') : null)
 
+// SasPay refuse les paiements d'un montant inférieur.
+const MIN_PRICE = 200
+
 export default function CategoriesPage() {
   const { message } = App.useApp()
   const queryClient = useQueryClient()
@@ -161,7 +164,15 @@ export default function CategoriesPage() {
           <Form.Item name="name" label="Nom" rules={[{ required: true, whitespace: true, message: 'Nom obligatoire' }]}>
             <Input placeholder="Standard, Étudiant, VIP…" maxLength={150} />
           </Form.Item>
-          <Form.Item name="price" label="Prix (FCFA)" rules={[{ required: true, message: 'Prix obligatoire' }]}>
+          <Form.Item
+            name="price"
+            label="Prix (FCFA)"
+            rules={[
+              { required: true, message: 'Prix obligatoire' },
+              { type: 'number', min: MIN_PRICE, message: `Le prix minimum est de ${MIN_PRICE} FCFA (limite de SasPay)` },
+            ]}
+            extra="Prix payé par le client. Les frais de paiement sont retirés de la somme que vous recevez."
+          >
             <InputNumber min={0} step={1000} style={{ width: '100%' }} />
           </Form.Item>
           <Form.Item

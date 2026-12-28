@@ -1,4 +1,6 @@
 from functools import lru_cache
+from typing import Literal
+
 from pydantic import Field
 from pydantic_settings import BaseSettings
 
@@ -14,17 +16,15 @@ class Settings(BaseSettings):
     frontend_url: str = Field("http://localhost:3000", env="FRONTEND_URL")
     # Adresse du back-office, pour les liens dans les emails envoyés à l'équipe.
     admin_url: str = Field("http://localhost:5173", env="ADMIN_URL")
-    # GeniusPay : la clé secrète (sk_sandbox_... ou sk_live_...) authentifie les appels et
-    # choisit l'environnement. La clé publique n'est pas utilisée par le backend.
-    geniuspay_api_key: str = Field("", env="GENIUSPAY_API_KEY")
-    geniuspay_api_secret: str = Field(..., env="GENIUSPAY_API_SECRET")
-    # Secret des webhooks, distinct de la clé API : whsec_... en production, secret
-    # « Sandbox » sans préfixe en test (tableau de bord > Application > Intégration > Webhooks).
-    geniuspay_webhook_secret: str = Field(..., env="GENIUSPAY_WEBHOOK_SECRET")
-    # Valeur enregistrée sur les paiements quand GeniusPay ne précise pas l'environnement.
-    geniuspay_environment: str = Field("sandbox", env="GENIUSPAY_ENVIRONMENT")
-    # Tests sans clé GeniusPay : fausse page de paiement servie par l'API. Jamais en production.
-    geniuspay_simulation: bool = Field(False, env="GENIUSPAY_SIMULATION")
+    # SasPay : l'environnement choisit l'URL appelée, donc si l'argent est réel ou non. La clé
+    # doit correspondre (sk_test_... en sandbox, sk_live_... en live), sinon elle est refusée.
+    saspay_environment: Literal["sandbox", "live"] = Field("sandbox", env="SASPAY_ENVIRONMENT")
+    saspay_api_key: str = Field("", env="SASPAY_API_KEY")
+    # Secret de signature du webhook, affiché une seule fois à sa création. Vide : tous les
+    # webhooks sont refusés.
+    saspay_webhook_secret: str = Field("", env="SASPAY_WEBHOOK_SECRET")
+    # Tests sans clé SasPay : fausse page de paiement servie par l'API. Jamais en production.
+    saspay_simulation: bool = Field(False, env="SASPAY_SIMULATION")
     app_host: str = Field("0.0.0.0", env="APP_HOST")
     app_port: int = Field(8000, env="APP_PORT")
     deepl_api_key: str | None = Field(None, env="DEEPL_API_KEY")
@@ -45,6 +45,8 @@ class Settings(BaseSettings):
         # Le dernier fichier l'emporte : .env doit venir après .env.example.
         env_file = [".env.example", ".env"]
         env_file_encoding = "utf-8"
+        # Une variable inconnue dans .env (ex. les anciennes GENIUSPAY_*) n'empêche pas de démarrer.
+        extra = "ignore"
 
 
 @lru_cache()
