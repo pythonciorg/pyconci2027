@@ -253,6 +253,20 @@ async def _payment_for_transaction(transaction_id: str, db: AsyncSession) -> Pay
     return (await db.execute(query.filter_by(provider_session_id=session_id))).scalar_one_or_none()
 
 
+def _webhook_event(body: bytes) -> str:
+    try:
+        payload = json.loads(body)
+    except ValueError:
+        return ""
+    return str(payload.get("event") or "") if isinstance(payload, dict) else ""
+
+
+@router.api_route("/webhook/saspay", methods=["GET", "HEAD"], include_in_schema=False)
+async def saspay_webhook_ping():
+    """Vérification de l'adresse par SasPay à la création du webhook."""
+    return {"ok": True}
+
+
 @router.post(
     "/webhook/saspay",
     summary="Webhook SasPay (appelé par SasPay uniquement)",
@@ -273,7 +287,16 @@ async def saspay_webhook(
     if not verify_webhook_signature(
         get_settings().saspay_webhook_secret, body, x_webhook_signature, x_webhook_timestamp
     ):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Signature webhook invalide")
+        # SasPay n'affiche le secret qu'après avoir vérifié que l'adresse répond : ce contrôle
+        # arrive donc forcément avant que le secret soit configuré. On répond 200 à ce qui n'est
+        # pas signé ou n'annonce pas une transaction, mais RIEN n'est traité. Une transaction mal
+        # signée reste refusée, pour que SasPay la renvoie une fois le bon secret configuré.
+        event = _webhook_event(body)
+        if x_webhook_signature and event.startswith("transaction."):
+            logger.warning("Webhook SasPay refusé : signature invalide (vérifier SASPAY_WEBHOOK_SECRET)")
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Signature webhook invalide")
+        logger.info("Webhook SasPay sans signature valide : ignoré")
+        return {"received": True, "ignored": True}
 
     try:
         payload: Any = json.loads(body)

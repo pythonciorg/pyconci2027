@@ -391,9 +391,30 @@ async def test_create_payment_saspay_error(client, db_session, saspay):
 
 
 @pytest.mark.asyncio
-async def test_webhook_without_or_with_bad_signature_is_rejected(client, saspay):
-    assert (await client.post("/payments/webhook/saspay", json={"event": "x"})).status_code == 401
+async def test_webhook_url_check_gets_200_but_does_nothing(client, db_session, saspay, sent_emails):
+    """SasPay vérifie l'adresse avant de donner le secret : ce contrôle ne peut pas être bien signé."""
+    url = "/payments/webhook/saspay"
+    order = await _create_order(db_session, await _create_ticket_category(db_session))
+    await _start_payment(client, order)
+    saspay.pay("sess-1")
 
+    assert (await client.get(url)).status_code == 200
+    assert (await client.head(url)).status_code == 200
+    assert (await client.post(url)).status_code == 200
+    test_body = b'{"event":"webhook.test","data":{}}'
+    bad_headers = {**_signed_headers(test_body), "X-Webhook-Signature": "0" * 64}
+    assert (await client.post(url, content=test_body, headers=bad_headers)).status_code == 200
+
+    # Même une transaction réellement payée n'est pas traitée sans signature.
+    response = await client.post(url, json={"event": "transaction.success", "data": {"id": "tx-sess-1"}})
+    assert response.json() == {"received": True, "ignored": True}
+    assert saspay.read == []
+    assert sent_emails == []
+    assert await _tickets_of(db_session, order) == []
+
+
+@pytest.mark.asyncio
+async def test_webhook_transaction_with_bad_signature_is_rejected(client, saspay):
     body = b'{"event":"transaction.success","data":{"id":"tx-sess-1"}}'
     headers = _signed_headers(body)
     headers["X-Webhook-Signature"] = "0" * 64

@@ -776,4 +776,4 @@ L'email part en arrière-plan, quelques secondes après la réponse.
 
 ## 16. `POST /payments/webhook/saspay`
 
-**Ne jamais appeler cette route depuis le front.** C'est SasPay qui l'appelle pour prévenir le backend d'un changement de statut. Elle refuse tout appel sans signature SasPay valide (`401`). Le front obtient le même résultat avec `GET /payments/{reference}`.
+**Ne jamais appeler cette route depuis le front.** C'est SasPay qui l'appelle pour prévenir le backend d'un changement de statut. Sans signature SasPay valide, rien n'est traité : elle répond `401` à une transaction mal signée, et `200` avec `"ignored": true` à un simple contrôle de l'adresse (SasPay en fait un avant de donner le secret). Le front obtient le même résultat avec `GET /payments/{reference}`.
