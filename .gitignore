@@ -7,5 +7,3 @@ venv/
 
 # Sauvegardes de la base (données personnelles : jamais dans git)
 backups/
-# Secrets : jamais dans Git, voir .env.example
-/.env
