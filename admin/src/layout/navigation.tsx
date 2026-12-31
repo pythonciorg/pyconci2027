@@ -1,6 +1,10 @@
 import type { ReactNode } from 'react'
 import {
+  CalendarOutlined,
   DashboardOutlined,
+  GiftOutlined,
+  IdcardOutlined,
+  MailOutlined,
   SafetyOutlined,
   TagsOutlined,
   QrcodeOutlined,
@@ -24,7 +28,11 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { path: '/dashboard', label: 'Tableau de bord', icon: <DashboardOutlined />, roles: ['admin'] },
   { path: '/cfp', label: 'Propositions CFP', icon: <SolutionOutlined />, roles: ['admin', 'moderator', 'staff'] },
+  { path: '/speakers', label: 'Speakers', icon: <IdcardOutlined />, roles: ['admin', 'staff'] },
+  { path: '/letters', label: 'Courriers', icon: <MailOutlined />, roles: ['admin'] },
+  { path: '/program', label: 'Programme', icon: <CalendarOutlined />, roles: ['admin', 'staff'] },
   { path: '/categories', label: 'Catégories de billets', icon: <TagsOutlined />, roles: ['admin'] },
+  { path: '/promo-codes', label: 'Codes d’invitation', icon: <GiftOutlined />, roles: ['admin'] },
   { path: '/orders', label: 'Commandes', icon: <ShoppingCartOutlined />, roles: ['admin'] },
   { path: '/scan', label: 'Contrôle des billets', icon: <ScanOutlined />, roles: ['admin', 'staff'] },
   { path: '/tickets', label: 'Billets', icon: <QrcodeOutlined />, roles: ['admin', 'staff'] },

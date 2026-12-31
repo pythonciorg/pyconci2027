@@ -165,6 +165,7 @@ export default function OrdersPage() {
               <Descriptions.Item label="Catégorie">{selected.category_name}</Descriptions.Item>
               <Descriptions.Item label="Quantité">{selected.quantity}</Descriptions.Item>
               <Descriptions.Item label="Montant">{formatXof(selected.total_amount)}</Descriptions.Item>
+              {selected.promo_code && <Descriptions.Item label="Code d’invitation">{selected.promo_code}</Descriptions.Item>}
               <Descriptions.Item label="Passée le">{formatDateTime(selected.created_at)}</Descriptions.Item>
               <Descriptions.Item label="Billets émis">
                 {selected.tickets_count > 0 ? (

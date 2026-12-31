@@ -32,6 +32,7 @@ def _order_row(order: Order) -> AdminOrderRead:
         payment_reference=order.payment_reference,
         payment_status=payment.status.value if payment else None,
         payment_method=payment.method.value if payment else None,
+        promo_code=order.promo_code.code if order.promo_code else None,
         tickets_count=len(order.tickets),
         created_at=order.created_at,
     )
@@ -73,6 +74,7 @@ async def list_orders(
         query.options(
             selectinload(Order.ticket_category),
             selectinload(Order.payments),
+            selectinload(Order.promo_code),
             selectinload(Order.tickets),
         )
         .order_by(Order.created_at.desc())

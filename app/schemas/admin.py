@@ -45,6 +45,7 @@ class AdminOrderRead(BaseModel):
     payment_reference: str | None
     payment_status: str | None
     payment_method: str | None
+    promo_code: str | None = None
     tickets_count: int
     created_at: datetime
 

@@ -7,3 +7,6 @@ venv/
 
 # Sauvegardes de la base (données personnelles : jamais dans git)
 backups/
+
+# Photos et présentations des speakers
+uploads/

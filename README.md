@@ -161,8 +161,8 @@ Renseigner ensuite les valeurs réelles dans `.env` (voir section suivante).
 | `SMTP_STARTTLS` | Chiffrement STARTTLS (port 587) | `true` |
 | `SMTP_USE_SSL` | Connexion SSL directe (port 465) | `false` |
 | `EVENT_NAME` | Nom de l'événement, imprimé sur les billets PDF | `PyCon Côte d'Ivoire 2027` |
-| `EVENT_DATES` | Dates imprimées sur les billets | `14 et 15 mai 2027` |
-| `EVENT_VENUE` | Lieu imprimé sur les billets | `Abidjan, Palais de la Culture` |
+| `EVENT_DATES` | Dates imprimées sur les billets | `22 janvier 2027 (atelier) et 23 janvier 2027 (conférence)` |
+| `EVENT_VENUE` | Lieu imprimé sur les billets | `Abidjan. Le lieu exact vous sera communiqué le moment venu.` |
 | `SASPAY_ENVIRONMENT` | `sandbox` (tests) ou `live` (**argent réel**) : choisit l'URL SasPay appelée | `sandbox` |
 | `SASPAY_API_KEY` | Clé secrète SasPay ; doit correspondre à l'environnement | `sk_test_...` ou `sk_live_...` |
 | `SASPAY_WEBHOOK_SECRET` | Secret de signature du webhook. Vide = tous les webhooks sont refusés | *(secret)* |
@@ -1043,6 +1043,8 @@ Le détail technique (structure du code, ajout d'un écran, charte graphique, co
 ### Billetterie
 
 > 📖 Le détail de chaque route (corps à envoyer, réponse, erreurs, exemples) est dans [docs/BILLETTERIE_API.md](docs/BILLETTERIE_API.md).
+>
+> Speakers, courriers, codes d'invitation, programme et mise à jour du serveur : [docs/SPEAKERS_ET_INVITATIONS.md](docs/SPEAKERS_ET_INVITATIONS.md).
 
 | Méthode | Route | Accès |
 |---|---|---|

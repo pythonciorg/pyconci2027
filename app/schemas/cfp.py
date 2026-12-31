@@ -22,6 +22,10 @@ class CFPSubmissionCreate(BaseModel):
     format: SubmissionFormat
 
 
+class CFPTopicUpdate(BaseModel):
+    topic: str = Field(..., max_length=120, description="Slug d'une thématique de GET /topics.")
+
+
 class CFPSubmissionUpdate(BaseModel):
     title: str | None = Field(None, max_length=255)
     description: str | None = Field(None, max_length=5000)
@@ -57,6 +61,8 @@ class CFPSubmissionDetail(CFPSubmissionRead):
 
     speaker: SpeakerBrief | None = None
     review_comment: str | None = None
+    decision_emailed_status: str | None = None
+    decision_emailed_at: datetime | None = None
 
 
 class CFPSubmissionStatusUpdate(BaseModel):

@@ -16,6 +16,10 @@ class Settings(BaseSettings):
     frontend_url: str = Field("http://localhost:3000", env="FRONTEND_URL")
     # Adresse du back-office, pour les liens dans les emails envoyés à l'équipe.
     admin_url: str = Field("http://localhost:5173", env="ADMIN_URL")
+    # Adresse publique de cette API, pour les photos et le lien de l'espace speaker.
+    public_api_url: str = Field("https://api.pycon.ci", env="PUBLIC_API_URL")
+    # Photos et présentations des speakers.
+    upload_dir: str = Field("uploads", env="UPLOAD_DIR")
     # SasPay : l'environnement choisit l'URL appelée, donc si l'argent est réel ou non. La clé
     # doit correspondre (sk_test_... en sandbox, sk_live_... en live), sinon elle est refusée.
     saspay_environment: Literal["sandbox", "live"] = Field("sandbox", env="SASPAY_ENVIRONMENT")
@@ -38,8 +42,8 @@ class Settings(BaseSettings):
     smtp_use_ssl: bool = Field(False, env="SMTP_USE_SSL")
     # Imprimés sur les billets PDF.
     event_name: str = Field("PyCon Côte d'Ivoire 2027", env="EVENT_NAME")
-    event_dates: str = Field("Dates à confirmer", env="EVENT_DATES")
-    event_venue: str = Field("Abidjan, lieu à confirmer", env="EVENT_VENUE")
+    event_dates: str = Field("22 janvier 2027 (atelier) et 23 janvier 2027 (conférence)", env="EVENT_DATES")
+    event_venue: str = Field("Abidjan. Le lieu exact vous sera communiqué le moment venu.", env="EVENT_VENUE")
 
     class Config:
         # Le dernier fichier l'emporte : .env doit venir après .env.example.

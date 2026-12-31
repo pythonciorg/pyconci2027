@@ -1,12 +1,13 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 from app.api.v1.deps import require_role
 from app.db.session import get_db
 from app.models.room import Room
 from app.models.session import Session
 from app.models.user import UserRole
-from app.schemas.program import RoomCreate, RoomRead, RoomUpdate, SessionCreate, SessionRead, SessionUpdate
+from app.schemas.program import ProgramSessionRead, RoomCreate, RoomRead, RoomUpdate, SessionCreate, SessionRead, SessionSpeaker, SessionUpdate
 from app.services.translation_service import auto_translate_and_store
 router = APIRouter(prefix="/program", tags=["Programme"])
 
@@ -74,13 +75,15 @@ async def create_room(room_in: RoomCreate, db: AsyncSession = Depends(get_db), c
 
 @router.post("/sessions", response_model=SessionRead)
 async def create_session(session_in: SessionCreate, db: AsyncSession = Depends(get_db), current_user=Depends(require_role(UserRole.admin, UserRole.staff))):
-    overlap_query = select(Session).where(
+    if session_in.end_at <= session_in.start_at:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="La fin doit être après le début")
+    overlap_query = select(Session.id).where(
         Session.room_id == session_in.room_id,
         Session.start_at < session_in.end_at,
         Session.end_at > session_in.start_at,
     )
     overlapping = await db.execute(overlap_query)
-    if overlapping.scalar_one_or_none():
+    if overlapping.first():
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Chevauchement horaire dans la salle")
 
     session = Session(
@@ -172,7 +175,7 @@ async def delete_session(
     await db.commit()
 
 
-@router.get("", response_model=list[SessionRead])
+@router.get("", response_model=list[ProgramSessionRead])
 async def list_sessions(
     day: str | None = Query(None),
     topic: str | None = Query(None),
@@ -180,7 +183,7 @@ async def list_sessions(
     room_id: int | None = Query(None),
     db: AsyncSession = Depends(get_db),
 ):
-    query = select(Session)
+    query = select(Session).options(selectinload(Session.speaker)).order_by(Session.start_at, Session.room_id)
     if day:
         query = query.where(func.date(Session.start_at) == day)
     if topic:
@@ -190,4 +193,12 @@ async def list_sessions(
     if room_id:
         query = query.where(Session.room_id == room_id)
     result = await db.execute(query)
-    return result.scalars().all()
+    return [
+        ProgramSessionRead(
+            **SessionRead.model_validate(session).model_dump(),
+            speaker=SessionSpeaker.model_validate(session.speaker)
+            if session.speaker and session.speaker.is_published
+            else None,
+        )
+        for session in result.scalars()
+    ]

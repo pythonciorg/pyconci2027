@@ -33,5 +33,8 @@ class CFPSubmission(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
     # Note interne des reviewers, jamais montrée au speaker.
     review_comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Décision annoncée par courrier : évite les doublons, et signale un changement d'avis après l'envoi.
+    decision_emailed_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    decision_emailed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     speaker: Mapped["User"] = relationship("User", back_populates="submissions")

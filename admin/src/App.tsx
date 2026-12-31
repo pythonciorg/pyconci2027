@@ -14,6 +14,10 @@ import ScanPage from './pages/sales/ScanPage'
 import TicketsPage from './pages/sales/TicketsPage'
 import UsersPage from './pages/users/UsersPage'
 import ReportsPage from './pages/reports/ReportsPage'
+import LettersPage from './pages/letters/LettersPage'
+import ProgramPage from './pages/program/ProgramPage'
+import PromoCodesPage from './pages/sales/PromoCodesPage'
+import SpeakersPage from './pages/speakers/SpeakersPage'
 
 // Page d'accueil : le premier module autorisé pour le rôle (tableau de bord pour un admin, CFP sinon).
 function Home() {
@@ -52,6 +56,38 @@ export default function App() {
           element={
             <RequireRole roles={['admin', 'moderator', 'staff']}>
               <CfpPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="speakers"
+          element={
+            <RequireRole roles={['admin', 'staff']}>
+              <SpeakersPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="letters"
+          element={
+            <RequireRole roles={['admin']}>
+              <LettersPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="program"
+          element={
+            <RequireRole roles={['admin', 'staff']}>
+              <ProgramPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="promo-codes"
+          element={
+            <RequireRole roles={['admin']}>
+              <PromoCodesPage />
             </RequireRole>
           }
         />

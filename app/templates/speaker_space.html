@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Espace speaker – PyCon Côte d'Ivoire 2027</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f4f5f4; color: #1f1f1f; font: 16px/1.5 system-ui, "Segoe UI", Arial, sans-serif; }
+  header { background: #11312c; color: #ffbc55; padding: 24px 16px; }
+  header h1, main { max-width: 680px; margin: 0 auto; }
+  header h1 { font-size: 22px; }
+  main { padding: 20px 16px 48px; }
+  section { background: #fff; border: 1px solid #d9d9d9; border-radius: 8px; padding: 20px; margin-bottom: 16px; }
+  h2 { margin: 0 0 12px; font-size: 18px; color: #11312c; }
+  label { display: block; font-weight: 600; margin: 14px 0 4px; }
+  input[type=text], input[type=url], textarea { width: 100%; padding: 10px; border: 1px solid #8a8a8a; border-radius: 6px; font: inherit; }
+  textarea { min-height: 130px; resize: vertical; }
+  button { margin-top: 14px; padding: 11px 18px; border: 0; border-radius: 6px; background: #11312c; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .55; cursor: wait; }
+  :focus-visible { outline: 3px solid #ffbc55; outline-offset: 2px; }
+  .hint { color: #5c5c5c; font-size: 14px; margin: 4px 0; }
+  .status { margin: 10px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+  .status:empty { display: none; }
+  .ok { color: #1c6b3c; }
+  .error { color: #b3261e; }
+  .photo { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  .photo img { width: 120px; height: 120px; object-fit: cover; border-radius: 8px; background: #e8e8e8; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header><h1>Espace speaker – PyCon Côte d'Ivoire 2027</h1></header>
+<main>
+  <p id="loading" role="status">Chargement…</p>
+  <div id="content" hidden>
+    <p>Bonjour <strong id="hello"></strong>, complétez votre profil. Vous pouvez revenir le modifier avec le même lien.</p>
+
+    <section>
+      <h2>Ma photo</h2>
+      <div class="photo">
+        <img id="photo" alt="Votre photo" hidden>
+        <div>
+          <label for="photo-file">Choisir une photo</label>
+          <input type="file" id="photo-file" accept="image/jpeg,image/png,image/webp">
+          <p class="hint">JPEG, PNG ou WebP. Elle est enregistrée dès que vous la choisissez.</p>
+        </div>
+      </div>
+      <p class="status" id="photo-status" role="status"></p>
+    </section>
+
+    <form id="profile">
+      <section>
+        <h2>Mon profil</h2>
+        <label for="name">Nom affiché</label>
+        <input type="text" id="name" maxlength="255" required>
+        <label for="bio">Description (biographie)</label>
+        <textarea id="bio" maxlength="5000"></textarea>
+        <label for="social_links">Réseaux et site web</label>
+        <textarea id="social_links" maxlength="2000" style="min-height:70px"></textarea>
+        <p class="hint">Un lien par ligne : LinkedIn, GitHub, X… Votre photo, votre description et vos liens sont affichés sur le site.</p>
+        <label for="presentation_url">Lien vers ma présentation (facultatif)</label>
+        <input type="url" id="presentation_url" maxlength="500" placeholder="https://docs.google.com/presentation/…">
+        <p class="hint">Google Slides, Canva, Drive… Vérifiez que le lien est accessible à tous.</p>
+        <button>Enregistrer mon profil</button>
+        <p class="status" id="profile-status" role="status"></p>
+      </section>
+    </form>
+
+    <section>
+      <h2>Ma présentation (fichier)</h2>
+      <p id="presentation-current"></p>
+      <label for="presentation-file">Choisir un fichier</label>
+      <input type="file" id="presentation-file" accept=".pdf,.pptx,.ppt,.odp">
+      <p class="hint">PDF, PPTX, PPT ou ODP, 20 Mo maximum. Un nouveau fichier remplace l'ancien.</p>
+      <button type="button" id="presentation-send">Envoyer le fichier</button>
+      <p class="status" id="presentation-status" role="status"></p>
+    </section>
+
+    <form id="ticket">
+      <section>
+        <h2>Mon billet d'entrée</h2>
+        <p>Entrez le code d'invitation donné par l'organisation. Votre billet gratuit sera envoyé à <strong id="email"></strong>.</p>
+        <label for="code">Code d'invitation</label>
+        <input type="text" id="code" maxlength="60" autocomplete="off" autocapitalize="characters" required>
+        <button>Recevoir mon billet</button>
+        <p class="status" id="ticket-status" role="status"></p>
+      </section>
+    </form>
+  </div>
+</main>
+<script>
+const base = location.pathname.replace(/\/+$/, '')
+const root = base.slice(0, base.lastIndexOf('/espace-speaker/'))
+const $ = (id) => document.getElementById(id)
+const FIELDS = ['name', 'bio', 'social_links', 'presentation_url']
+let profile
+
+async function call(url, options) {
+  let response
+  try {
+    response = await fetch(url, options)
+  } catch {
+    throw new Error('Connexion impossible, vérifiez votre Internet puis réessayez.')
+  }
+  const data = await response.json().catch(() => null)
+  if (response.ok) return data
+  if (response.status === 413) throw new Error(data?.detail || 'Fichier trop volumineux : utilisez plutôt un lien.')
+  if (response.status === 429) throw new Error('Trop d\'essais, réessayez dans un moment.')
+  const detail = data?.detail
+  throw new Error(typeof detail === 'string' ? detail
+    : Array.isArray(detail) ? detail.map((e) => e.msg.replace('Value error, ', '')).join(' · ')
+    : `Erreur ${response.status}, réessayez.`)
+}
+
+function show(id, text, ok) {
+  $(id).textContent = text
+  $(id).className = 'status ' + (ok ? 'ok' : 'error')
+}
+
+// Exécute une action en bloquant le bouton et en affichant son résultat.
+async function run(statusId, control, success, action) {
+  control.disabled = true
+  $(statusId).className = 'status'
+  $(statusId).textContent = 'Envoi en cours…'
+  try {
+    await action()
+    show(statusId, success, true)
+  } catch (error) {
+    show(statusId, error.message, false)
+  } finally {
+    control.disabled = false
+  }
+}
+
+function display(data) {
+  profile = data
+  $('hello').textContent = data.name
+  $('email').textContent = data.email || ''
+  $('ticket').hidden = !data.email
+  $('photo').hidden = !data.photo_url
+  if (data.photo_url) $('photo').src = data.photo_url
+  $('presentation-current').textContent = data.presentation_name
+    ? `Fichier reçu : ${data.presentation_name}` : 'Aucun fichier envoyé pour le moment.'
+}
+
+// Réduit la photo dans le navigateur : envoi rapide, même avec une connexion lente.
+async function shrink(file) {
+  try {
+    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
+    const ratio = Math.min(1, 1000 / Math.max(bitmap.width, bitmap.height))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(bitmap.width * ratio)
+    canvas.height = Math.round(bitmap.height * ratio)
+    const context = canvas.getContext('2d')
+    context.fillStyle = '#fff'
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    return (await new Promise((done) => canvas.toBlob(done, 'image/jpeg', 0.88))) || file
+  } catch {
+    return file
+  }
+}
+
+function upload(path, file, name) {
+  const body = new FormData()
+  body.append('file', file, name)
+  return call(base + path, { method: 'POST', body })
+}
+
+$('photo-file').onchange = (event) => {
+  const file = event.target.files[0]
+  if (!file) return
+  run('photo-status', event.target, 'Photo enregistrée.', async () => {
+    display(await upload('/photo', await shrink(file), 'photo.jpg'))
+  })
+}
+
+$('profile').onsubmit = (event) => {
+  event.preventDefault()
+  run('profile-status', event.submitter || event.target.querySelector('button'), 'Profil enregistré.', async () => {
+    const values = Object.fromEntries(FIELDS.map((field) => [field, $(field).value.trim() || null]))
+    display(await call(base + '/profile', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values),
+    }))
+  })
+}
+
+$('presentation-send').onclick = (event) => {
+  const file = $('presentation-file').files[0]
+  if (!file) return show('presentation-status', 'Choisissez d\'abord un fichier.', false)
+  if (file.size > 20 * 1024 * 1024) return show('presentation-status', 'Fichier trop volumineux (20 Mo maximum) : utilisez plutôt un lien.', false)
+  run('presentation-status', event.target, 'Présentation envoyée.', async () => {
+    display(await upload('/presentation', file, file.name))
+    $('presentation-file').value = ''
+  })
+}
+
+$('ticket').onsubmit = (event) => {
+  event.preventDefault()
+  run('ticket-status', event.submitter || event.target.querySelector('button'),
+    `Billet envoyé à ${profile.email}. Vérifiez aussi vos spams.`, () => call(root + '/orders/invitation', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: $('code').value, customer_name: profile.name, customer_email: profile.email }),
+    }))
+}
+
+call(base + '/profile').then((data) => {
+  display(data)
+  for (const field of FIELDS) $(field).value = data[field] || ''
+  $('loading').hidden = true
+  $('content').hidden = false
+}).catch((error) => {
+  $('loading').textContent = error.message
+  $('loading').className = 'status error'
+})
+</script>
+</body>
+</html>

@@ -38,6 +38,9 @@ export interface CFPSubmission {
   // Vue reviewers uniquement (null pour le speaker lui-même).
   speaker: { id: number; full_name: string | null; email: string } | null
   review_comment: string | null
+  // Dernière décision annoncée au speaker par courrier.
+  decision_emailed_status: SubmissionStatus | null
+  decision_emailed_at: string | null
 }
 
 export interface CategoryStat {
@@ -89,6 +92,8 @@ export interface AdminOrder {
   payment_reference: string | null
   payment_status: string | null
   payment_method: string | null
+  // Billet offert avec un code d'invitation.
+  promo_code: string | null
   tickets_count: number
   created_at: string
 }
@@ -128,6 +133,86 @@ export interface TicketCategory {
   // Places encore disponibles (quota moins les commandes actives) et billets émis.
   remaining_quota: number
   sold: number
+}
+
+export type TemplateKey = 'cfp_accepted' | 'cfp_rejected' | 'speaker_info'
+
+export interface EmailTemplate {
+  key: TemplateKey
+  label: string
+  subject: string
+  body: string
+  // Nom de la variable -> explication.
+  variables: Record<string, string>
+  is_default: boolean
+}
+
+// Thématique : les propositions et les sessions gardent son slug.
+export interface Topic {
+  id: number
+  slug: string
+  name: string
+  name_en: string | null
+}
+
+export interface Talk {
+  title: string
+  description: string | null
+  topic: string | null
+  level: string | null
+  format: SubmissionFormat | null
+  // Vide tant que le sujet n'est pas au programme.
+  start_at: string | null
+  end_at: string | null
+}
+
+export interface Speaker {
+  id: number
+  user_id: number | null
+  name: string
+  email: string | null
+  bio: string | null
+  photo_url: string | null
+  social_links: string | null
+  is_published: boolean
+  presentation_name: string | null
+  presentation_url: string | null
+  info_emailed_at: string | null
+  // Lien personnel vers l'espace speaker.
+  link: string
+  talks: Talk[]
+}
+
+export interface PromoCode {
+  id: number
+  code: string
+  label: string | null
+  ticket_category_id: number
+  category_name: string
+  max_uses: number
+  uses: number
+  speakers_only: boolean
+  is_active: boolean
+  expires_on: string | null
+  created_at: string
+}
+
+export interface Room {
+  id: number
+  name: string
+  capacity: number
+}
+
+export interface ProgramSession {
+  id: number
+  title: string
+  description: string | null
+  room_id: number
+  start_at: string
+  end_at: string
+  topic: string | null
+  level: string | null
+  speaker_id: number | null
 }
 
 export type ReportStatus = 'new' | 'in_review' | 'resolved' | 'dismissed'

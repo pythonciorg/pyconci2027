@@ -69,7 +69,9 @@ async function errorMessage(res: Response): Promise<string> {
 export async function api<T>(path: string, options: RequestOptions = {}, retried = false): Promise<T> {
   const { method = 'GET', body, auth = true } = options
   const headers: Record<string, string> = {}
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  // FormData (fichiers) : le navigateur fixe lui-même le Content-Type.
+  const isForm = body instanceof FormData
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
   const access = auth ? tokenStore.getAccess() : null
   if (access) headers.Authorization = `Bearer ${access}`
 
@@ -78,7 +80,7 @@ export async function api<T>(path: string, options: RequestOptions = {}, retried
     res = await fetch(`${API_URL}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
     })
   } catch {
     throw new ApiError(0, "Impossible de joindre l'API. Le serveur est-il démarré ?")

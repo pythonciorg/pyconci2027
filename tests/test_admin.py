@@ -370,8 +370,12 @@ async def test_cfp_speaker_info_and_internal_comment(client, db_session, monkeyp
     assert own["speaker"] is None
 
     # L'email de changement de statut affiche la valeur lisible du statut.
-    await client.patch(f"/cfp/submissions/{submission['id']}/status", json={"status": "accepté"}, headers=auth(admin_token))
-    assert sent == ["Statut CFP mis à jour : accepté"]
+    # Une acceptation n'envoie rien : l'admin envoie le courrier type (test_speakers_and_invitations.py).
+    for new_status in ("en_revue", "accepté"):
+        await client.patch(
+            f"/cfp/submissions/{submission['id']}/status", json={"status": new_status}, headers=auth(admin_token)
+        )
+    assert sent == ["Statut CFP mis à jour : en_revue"]
 
 
 # --- Commande create_admin ----------------------------------------------------

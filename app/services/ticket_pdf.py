@@ -55,9 +55,12 @@ def send_tickets_email(background_tasks: BackgroundTasks, order: Order, tickets:
     settings = get_settings()
     count = len(tickets)
     plural = "s" if count > 1 else ""
+    invited = order.promo_code_id is not None
     intro = (
         f"Comme demandé, voici à nouveau vos billet{plural} pour {settings.event_name}."
         if resent
+        else f"Votre invitation est confirmée. Voici votre billet gratuit pour {settings.event_name}."
+        if invited
         else f"Merci pour votre achat : votre paiement est confirmé. Voici vos billet{plural} pour {settings.event_name}."
     )
     message = (
@@ -81,7 +84,7 @@ def send_tickets_email(background_tasks: BackgroundTasks, order: Order, tickets:
 
 def _draw_ticket(pdf: Canvas, order: Order, ticket: Ticket, index: int, total: int, settings) -> None:
     card_top = PAGE_HEIGHT - MARGIN
-    card_bottom = card_top - 460
+    card_bottom = card_top - 540
 
     # Cadre du billet et bandeau de l'événement.
     pdf.setStrokeColor(BORDER)

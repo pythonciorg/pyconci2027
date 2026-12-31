@@ -1,17 +1,20 @@
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.api.v1.deps import get_current_user, get_current_user_optional
+from app.core.limiter import limiter
 from app.db.session import get_db
 from app.models.order import Order, OrderStatus
 from app.models.ticket import TicketStatus
 from app.models.ticket_category import TicketCategory
 from app.models.user import User, UserRole
 from app.schemas.tickets import MyOrderRead, MyTicketRead, OrderCreate, OrderRead
+from app.schemas.promo_code import InvitationRequest
+from app.services.promo_service import redeem_code
 from app.services.ticket_pdf import build_tickets_pdf, tickets_pdf_filename
 
 router = APIRouter(prefix="/orders", tags=["Orders"])
@@ -176,6 +179,31 @@ async def create_order(
     await db.commit()
     await db.refresh(order)
     return order
+
+
+@router.post(
+    "/invitation",
+    response_model=OrderRead,
+    summary="Obtenir un billet gratuit avec un code d'invitation",
+    description="Un billet par adresse email. Le billet est envoyé tout de suite par email, sans paiement.",
+)
+@limiter.limit("30/minute")
+async def redeem_invitation(
+    request: Request,
+    invitation: InvitationRequest,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(get_current_user_optional),
+):
+    return await redeem_code(
+        invitation.code,
+        invitation.customer_name,
+        invitation.customer_email,
+        invitation.customer_phone,
+        current_user,
+        db,
+        background_tasks,
+    )
 
 
 @router.get("/{order_id}", response_model=OrderRead)

@@ -54,3 +54,17 @@ class SessionRead(BaseModel):
     speaker_id: int | None
 
     model_config = {"from_attributes": True}
+
+
+class SessionSpeaker(BaseModel):
+    id: int
+    name: str
+    photo_url: str | None
+
+    model_config = {"from_attributes": True}
+
+
+class ProgramSessionRead(SessionRead):
+    """Session du programme public, avec le nom et la photo du speaker (vide s'il est masqué du site)."""
+
+    speaker: SessionSpeaker | None = None

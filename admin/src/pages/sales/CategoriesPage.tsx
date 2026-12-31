@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { App, Alert, Button, Card, DatePicker, Form, Input, InputNumber, Modal, Progress, Table, Tag, Typography } from 'antd'
 import type { TableColumnsType } from 'antd'
-import { PlusOutlined } from '@ant-design/icons'
+import { EditOutlined, PlusOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import type { Dayjs } from 'dayjs'
 
@@ -126,6 +126,13 @@ export default function CategoriesPage() {
         const state = saleState(row)
         return <Tag color={state.color}>{state.label}</Tag>
       },
+    },
+    {
+      title: '',
+      key: 'actions',
+      width: 120,
+      // Le clic sur la ligne ouvre déjà la même fenêtre.
+      render: () => <Button icon={<EditOutlined />}>Modifier</Button>,
     },
   ]
 

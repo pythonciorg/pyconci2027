@@ -1,11 +1,14 @@
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.api.v1.deps import require_role, get_current_user
 from app.db.session import get_db
 from app.models.cfp_submission import CFPSubmission, SubmissionStatus
+from app.models.session import Session
+from app.models.speaker import Speaker
+from app.models.topic import Topic
 from app.models.user import UserRole
 from app.schemas.cfp import (
     CFPSubmissionCreate,
@@ -13,6 +16,7 @@ from app.schemas.cfp import (
     CFPSubmissionRead,
     CFPSubmissionStatusUpdate,
     CFPSubmissionUpdate,
+    CFPTopicUpdate,
 )
 from app.tasks.email_tasks import send_notification_email
 
@@ -109,6 +113,42 @@ async def update_submission(
     return submission
 
 
+@router.patch(
+    "/submissions/{submission_id}/topic",
+    response_model=CFPSubmissionDetail,
+    summary="Changer la thématique d'une proposition (équipe)",
+    description="Le titre et le contenu restent ceux du speaker, qui n'est pas prévenu.",
+)
+async def update_submission_topic(
+    submission_id: int,
+    topic_update: CFPTopicUpdate,
+    current_user=Depends(require_role(*REVIEWER_ROLES)),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(CFPSubmission).options(selectinload(CFPSubmission.speaker)).where(CFPSubmission.id == submission_id)
+    )
+    submission = result.scalar_one_or_none()
+    if not submission:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Soumission introuvable")
+    if not (await db.execute(select(Topic.id).where(Topic.slug == topic_update.topic))).first():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Thématique inconnue")
+
+    submission.topic = topic_update.topic
+    # Déjà au programme : la session suit.
+    await db.execute(
+        update(Session)
+        .where(
+            Session.title == submission.title,
+            Session.speaker_id.in_(select(Speaker.id).where(Speaker.user_id == submission.speaker_id)),
+        )
+        .values(topic=topic_update.topic)
+        .execution_options(synchronize_session="fetch")
+    )
+    await db.commit()
+    return submission
+
+
 @router.patch("/submissions/{submission_id}/status", response_model=CFPSubmissionDetail)
 async def update_submission_status(
     submission_id: int,
@@ -133,7 +173,8 @@ async def update_submission_status(
         submission.status = status_update.status
 
     await db.commit()
-    if status_changed:
+    # Acceptation et refus : l'admin envoie le courrier type quand il le décide (admin_emails.py).
+    if status_changed and submission.status not in (SubmissionStatus.accepted, SubmissionStatus.rejected):
         send_notification_email(
             background_tasks,
             recipient=submission.speaker.email,
