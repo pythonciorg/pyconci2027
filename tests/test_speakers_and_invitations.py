@@ -13,7 +13,7 @@ from app.models.speaker import Speaker
 from app.models.ticket_category import TicketCategory
 from app.services import email_template_service, ticket_pdf
 from app.tasks import email_tasks
-from tests.helpers import auth, create_user, login_as
+from tests.helpers import auth, create_user, login, login_as
 
 PDF = b"%PDF-1.4 presentation"
 
@@ -242,6 +242,93 @@ async def test_import_accepted_speakers(client, db_session, admin):
     await _submission(db_session, SubmissionStatus.rejected, email="non@pyconci.ci")
     for expected in (1, 0):
         assert (await client.post("/admin/speakers/import-accepted", headers=admin)).json() == {"created": expected}
+
+
+@pytest.mark.asyncio
+async def test_connected_speaker_manages_own_profile(client, db_session, admin, upload_dir):
+    await _submission(db_session, SubmissionStatus.accepted)
+    await _submission(db_session, SubmissionStatus.accepted, email="autre@pyconci.ci", name="Autre")
+    awa = auth(await login(client, "awa@pyconci.ci"))
+    assert (await client.get("/auth/me", headers=awa)).json()["is_speaker"] is True
+    # Lire son compte ne crée rien ; ouvrir son profil le crée, masqué du site.
+    assert (await client.get("/admin/speakers", headers=admin)).json() == []
+    assert (await client.get("/speaker/profile", headers=awa)).json()["name"] == "Awa Koné"
+    assert (await client.get("/speakers/")).json() == []
+
+    body = {"name": "Awa K.", "bio": "Dev", "social_links": "github.com/awa", "presentation_url": "https://s.example/1"}
+    hidden = {"id": 99, "email": "x@x.ci", "is_published": True}
+    saved = await client.put("/speaker/profile", json={**body, **hidden}, headers=awa)
+    assert saved.status_code == 200 and saved.json()["email"] == "awa@pyconci.ci"
+    photo = await client.post("/speaker/photo", files={"file": ("a.png", _image())}, headers=awa)
+    assert photo.status_code == 200, photo.text
+    slides = await client.post("/speaker/presentation", files={"file": ("a.pdf", PDF)}, headers=awa)
+    assert slides.status_code == 200, slides.text
+    assert (await client.post("/speaker/photo", files={"file": ("a.png", b"non")}, headers=awa)).status_code == 400
+
+    profile = (await client.get("/speaker/profile", headers=awa)).json()
+    assert body.items() <= profile.items()
+    assert profile["photo_url"] and profile["presentation_name"] == "a.pdf"
+    assert len(list(upload_dir.iterdir())) == 2
+
+    other = auth(await login(client, "autre@pyconci.ci"))
+    other_profile = (await client.get("/speaker/profile", headers=other)).json()
+    assert other_profile["name"] == "Autre" and other_profile["photo_url"] is None
+    rows = (await client.get("/admin/speakers", headers=admin)).json()
+    assert len(rows) == 2 and not any(r["is_published"] for r in rows)
+
+
+@pytest.mark.asyncio
+async def test_speaker_added_by_admin_is_found_by_email(client, db_session, admin):
+    speaker = await _speaker(client, admin, email="Yao@pyconci.ci")
+    yao = auth(await login_as(client, db_session, "yao@pyconci.ci", "participant"))
+    assert (await client.get("/auth/me", headers=yao)).json()["is_speaker"] is True
+    assert (await client.get("/speaker/profile", headers=yao)).json()["id"] == speaker["id"]
+    [row] = (await client.get("/admin/speakers", headers=admin)).json()
+    assert row["user_id"] and row["is_published"]
+
+
+@pytest.mark.asyncio
+async def test_speaker_routes_refuse_other_accounts(client, db_session, admin):
+    await _submission(db_session, SubmissionStatus.rejected)
+    refused = auth(await login(client, "awa@pyconci.ci"))
+    assert (await client.get("/auth/me", headers=refused)).json()["is_speaker"] is False
+    for method, path, body in (
+        ("GET", "/speaker/profile", {}),
+        ("PUT", "/speaker/profile", {"json": {"name": "x"}}),
+        ("POST", "/speaker/photo", {"files": {"file": ("a.png", _image())}}),
+        ("POST", "/speaker/presentation", {"files": {"file": ("a.pdf", PDF)}}),
+    ):
+        assert (await client.request(method, path, headers=refused, **body)).status_code == 403, path
+        assert (await client.request(method, path, **body)).status_code == 401, path
+    assert (await client.get("/admin/speakers", headers=admin)).json() == []
+
+
+@pytest.mark.asyncio
+async def test_simultaneous_first_visits_create_one_profile(client, db_session, admin):
+    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+    from sqlalchemy.pool import NullPool
+
+    from app.db.session import get_db
+    from app.main import app
+    from tests.conftest import TEST_DATABASE_URL
+
+    await _submission(db_session, SubmissionStatus.accepted)
+    awa = auth(await login(client, "awa@pyconci.ci"))
+    engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
+
+    async def own_session():
+        async with AsyncSession(engine, expire_on_commit=False) as session:
+            yield session
+
+    previous = app.dependency_overrides[get_db]
+    app.dependency_overrides[get_db] = own_session
+    try:
+        responses = await asyncio.gather(*(client.get("/speaker/profile", headers=awa) for _ in range(5)))
+    finally:
+        app.dependency_overrides[get_db] = previous
+        await engine.dispose()
+    assert [r.status_code for r in responses] == [200] * 5
+    assert len({r.json()["id"] for r in responses}) == 1
 
 
 @pytest.mark.asyncio

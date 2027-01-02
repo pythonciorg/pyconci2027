@@ -35,6 +35,7 @@ from app.schemas.auth import (
     UserLogin,
     UserRead,
 )
+from app.services.speaker_service import is_speaker
 from app.tasks.email_tasks import send_notification_email
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
@@ -314,5 +315,5 @@ async def reset_password(request: Request, payload: ResetPasswordRequest, db: As
     description="Renvoie les informations du compte associé au token d'accès fourni.",
     response_description="Les informations du compte actuellement authentifié.",
 )
-async def read_current_user(current_user: User = Depends(get_current_user)):
-    return current_user
+async def read_current_user(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return UserRead.model_validate(current_user).model_copy(update={"is_speaker": await is_speaker(current_user, db)})

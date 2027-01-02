@@ -22,6 +22,7 @@ from app.api.v1.routers.admin_sales import router as admin_sales_router
 from app.api.v1.routers.admin_emails import router as admin_emails_router
 from app.api.v1.routers.admin_promo_codes import router as admin_promo_codes_router
 from app.api.v1.routers.admin_speakers import router as admin_speakers_router
+from app.api.v1.routers.speaker_account import router as speaker_account_router
 from app.api.v1.routers.speaker_space import router as speaker_space_router
 from app.api.v1.routers.topics import router as topics_router
 from slowapi import _rate_limit_exceeded_handler
@@ -98,6 +99,7 @@ def create_app() -> FastAPI:
     app.include_router(admin_sales_router)
     app.include_router(admin_speakers_router)
     app.include_router(admin_promo_codes_router)
+    app.include_router(speaker_account_router)
     app.include_router(speaker_space_router)
     app.include_router(topics_router)
 

@@ -60,6 +60,7 @@ class UserRead(BaseModel):
     full_name: str | None = None
     role: str
     is_active: bool
+    is_speaker: bool = Field(False, description="Vrai si ce compte a accès aux routes /speaker.")
     created_at: datetime
 
     model_config = {

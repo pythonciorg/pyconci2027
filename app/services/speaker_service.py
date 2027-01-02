@@ -5,7 +5,8 @@ from pathlib import Path
 
 from fastapi import HTTPException, UploadFile, status
 from PIL import Image, ImageOps
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
@@ -40,12 +41,47 @@ def speaker_link(speaker: Speaker) -> str:
     return f"{get_settings().public_api_url.rstrip('/')}/espace-speaker/{speaker.access_token}"
 
 
+async def find_speaker(user: User, db: AsyncSession) -> Speaker | None:
+    """Profil relié au compte, sinon profil ajouté par l'admin avec la même adresse email.
+
+    L'adresse suffit : la connexion exige un code envoyé à cette adresse.
+    """
+    result = await db.execute(
+        select(Speaker)
+        .where(
+            or_(
+                Speaker.user_id == user.id,
+                and_(Speaker.user_id.is_(None), func.lower(Speaker.email) == user.email.lower()),
+            )
+        )
+        .order_by(Speaker.user_id.is_(None), Speaker.id)
+        .limit(1)
+    )
+    return result.scalar_one_or_none()
+
+
+async def is_speaker(user: User, db: AsyncSession) -> bool:
+    """A un profil speaker, ou une proposition acceptée dont le profil n'est pas encore créé."""
+    if await find_speaker(user, db):
+        return True
+    accepted = select(CFPSubmission.id).where(
+        CFPSubmission.speaker_id == user.id, CFPSubmission.status == SubmissionStatus.accepted
+    )
+    return (await db.execute(accepted.limit(1))).first() is not None
+
+
 async def ensure_speaker_for_user(user: User, db: AsyncSession) -> Speaker:
     """Profil d'un speaker accepté. Masqué du site tant que l'admin ne l'a pas publié."""
-    speaker = (await db.execute(select(Speaker).where(Speaker.user_id == user.id))).scalar_one_or_none()
+    speaker = await find_speaker(user, db)
     if not speaker:
         speaker = Speaker(user_id=user.id, name=user.full_name or user.email.split("@")[0], is_published=False)
-        db.add(speaker)
+        try:
+            async with db.begin_nested():
+                db.add(speaker)
+        except IntegrityError:
+            # Une autre requête du même compte vient de créer le profil.
+            speaker = (await db.execute(select(Speaker).where(Speaker.user_id == user.id))).scalar_one()
+    speaker.user_id = user.id
     if not speaker.email:
         speaker.email = user.email
     ensure_access_token(speaker)

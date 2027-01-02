@@ -47,6 +47,8 @@ Le dossier `uploads/` n'est ni dans Git, ni dans la sauvegarde de la base : le s
 5. **Speakers** : *Ajouter un speaker* pour un invité ou une candidature tardive. Après l'enregistrement, déposer sa photo et *Ajouter un sujet* : ce sujet est accepté d'office et devient disponible dans le programme. Ensuite, lui envoyer le courrier « Information aux speakers ». Un speaker accepté au CFP est masqué du site tant que « Sur le site » n'est pas activé.
 6. **Programme** : ajouter les salles, puis les sessions. Le menu « Remplir avec une proposition acceptée » évite de recopier.
 
+**Profil modifié par le speaker** : il se connecte sur le site avec l'adresse de sa proposition, ou celle saisie dans *Ajouter un speaker*, et change lui-même sa photo, sa bio, ses réseaux et sa présentation. S'il n'a pas de compte, il s'inscrit avec cette adresse ; si elle est déjà utilisée, il passe par « mot de passe oublié ». L'accès s'ouvre dès que la proposition est acceptée, même avant l'envoi du courrier.
+
 Mise en forme des courriers : `**gras**`, `# Titre`, `- élément de liste`. Une ligne vide sépare deux paragraphes, et les adresses `https://` deviennent cliquables.
 
 Gmail limite le nombre d'emails par jour (environ 500 pour un compte gratuit).
@@ -123,9 +125,70 @@ En cas de succès (`200`), la commande est déjà `payé` et le billet part par 
 
 Afficher `detail` : le message est en français et prévu pour l'utilisateur.
 
-### Espace speaker
+### Espace speaker, depuis le compte
 
-La page `https://api.pycon.ci/espace-speaker/{jeton}` est fournie par l'API. Rien à développer. Pour en faire une version sur le site, avec le même jeton :
+Le speaker se connecte comme tout le monde (`/auth/login`, puis le code reçu par email) et modifie son profil depuis son compte. Aucun lien à lui envoyer.
+
+**Reconnaître un speaker** : après la connexion, `GET /auth/me` renvoie `is_speaker`. Si `true`, afficher le menu « Mon profil speaker ».
+
+```json
+{ "id": 12, "email": "awa@exemple.ci", "full_name": "Awa Koné", "role": "participant", "is_active": true, "is_speaker": true, "created_at": "…" }
+```
+
+`role` reste `participant` : se fier à `is_speaker`.
+
+Toutes ces routes demandent l'en-tête `Authorization: Bearer <access_token>` :
+
+| Route | Rôle |
+|---|---|
+| `GET /speaker/profile` | Lire son profil |
+| `PUT /speaker/profile` | JSON : `name` (obligatoire), `bio`, `social_links`, `presentation_url` |
+| `POST /speaker/photo` | `multipart/form-data`, champ `file` (JPEG, PNG ou WebP, 5 Mo) |
+| `POST /speaker/presentation` | `multipart/form-data`, champ `file` (PDF, PPTX, PPT ou ODP, 20 Mo) |
+
+Les quatre renvoient le profil à jour :
+
+```json
+{
+  "id": 1,
+  "name": "Awa Koné",
+  "email": "awa@exemple.ci",
+  "bio": "Développeuse à Abidjan",
+  "social_links": "https://github.com/awa https://linkedin.com/in/awa",
+  "photo_url": "https://api.pycon.ci/speakers/1/photo?v=edd7c1fb",
+  "presentation_name": "slides.pdf",
+  "presentation_url": null
+}
+```
+
+- Pas d'identifiant à envoyer : le compte connecté désigne le profil.
+- `PUT` : un champ absent n'est pas modifié, un champ à `null` est vidé. `social_links` est un texte libre (2000 caractères), `bio` est limitée à 5000.
+- Envoi de fichier : mettre un `FormData` dans `body`, sans définir soi-même `Content-Type`.
+
+```js
+const form = new FormData();
+form.append("file", fichier);
+await fetch("https://api.pycon.ci/speaker/photo", {
+  method: "POST",
+  headers: { Authorization: `Bearer ${accessToken}` },
+  body: form,
+});
+```
+
+| Code | Cause |
+|---|---|
+| `400` | Fichier vide, illisible ou de format non accepté |
+| `401` | Non connecté, ou token expiré |
+| `403` | Ce compte n'est pas celui d'un speaker |
+| `413` | Fichier trop volumineux |
+| `422` | Champ invalide (nom vide, lien sans `https://`…) |
+| `429` | Trop d'envois |
+
+Un compte est speaker si une de ses propositions est acceptée, ou si l'équipe a ajouté un speaker avec la même adresse email. Ne pas confondre `/speaker/…` (mon profil, connecté) et `/speakers/…` (pages publiques).
+
+### Espace speaker, par lien personnel
+
+Toujours disponible, en secours, pour un speaker qui n'arrive pas à se connecter. La page `https://api.pycon.ci/espace-speaker/{jeton}` est fournie par l'API. Rien à développer. Pour en faire une version sur le site, avec le même jeton :
 
 | Route | Rôle |
 |---|---|
